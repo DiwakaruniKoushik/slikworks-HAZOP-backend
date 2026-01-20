@@ -1,0 +1,143 @@
+from motor.motor_asyncio import AsyncIOMotorDatabase
+from typing import List
+from fastapi import HTTPException, status
+from app.repos.hazop_data_repo import FunctionRepository, GuidewordRepository, HazardRepository
+from app.models.hazop_data import (
+    FunctionCreate, FunctionUpdate, FunctionResponse,
+    GuidewordCreate, GuidewordUpdate, GuidewordResponse,
+    HazardCreate, HazardUpdate, HazardResponse,
+    BulkUploadResponse
+)
+
+class HazopDataService:
+    def __init__(self, db: AsyncIOMotorDatabase):
+        self.function_repo = FunctionRepository(db)
+        self.guideword_repo = GuidewordRepository(db)
+        self.hazard_repo = HazardRepository(db)
+
+    # ==================== Function Methods ====================
+    async def create_function(self, function_data: FunctionCreate, upload_method: str, uploaded_by: str) -> FunctionResponse:
+        """Create a single function"""
+        function = await self.function_repo.create(function_data, upload_method, uploaded_by)
+        return self._function_to_response(function)
+
+    async def create_functions_bulk(self, functions: List[FunctionCreate], upload_method: str, uploaded_by: str) -> BulkUploadResponse:
+        """Create multiple functions at once"""
+        created_functions = await self.function_repo.create_many(functions, upload_method, uploaded_by)
+        
+        return BulkUploadResponse(
+            success=True,
+            data_type="functions",
+            count=len(created_functions),
+            items=[self._function_to_response(f).model_dump() for f in created_functions],
+            message=f"Successfully created {len(created_functions)} functions"
+        )
+
+    async def get_functions_by_study(self, hazop_study_id: str) -> List[FunctionResponse]:
+        """Get all functions for a study"""
+        functions = await self.function_repo.get_by_study_id(hazop_study_id)
+        return [self._function_to_response(f) for f in functions]
+
+    async def update_function(self, function_id: str, update_data: FunctionUpdate) -> FunctionResponse:
+        """Update a function"""
+        function = await self.function_repo.update(function_id, update_data)
+        if not function:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Function not found")
+        return self._function_to_response(function)
+
+    async def delete_function(self, function_id: str) -> dict:
+        """Delete a function"""
+        success = await self.function_repo.delete(function_id)
+        if not success:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Function not found")
+        return {"message": "Function deleted successfully"}
+
+    # ==================== Guideword Methods ====================
+    async def create_guideword(self, guideword_data: GuidewordCreate, upload_method: str, uploaded_by: str) -> GuidewordResponse:
+        """Create a single guideword"""
+        guideword = await self.guideword_repo.create(guideword_data, upload_method, uploaded_by)
+        return self._guideword_to_response(guideword)
+
+    async def create_guidewords_bulk(self, guidewords: List[GuidewordCreate], upload_method: str, uploaded_by: str) -> BulkUploadResponse:
+        """Create multiple guidewords at once"""
+        created_guidewords = await self.guideword_repo.create_many(guidewords, upload_method, uploaded_by)
+        
+        return BulkUploadResponse(
+            success=True,
+            data_type="guidewords",
+            count=len(created_guidewords),
+            items=[self._guideword_to_response(g).model_dump() for g in created_guidewords],
+            message=f"Successfully created {len(created_guidewords)} guidewords"
+        )
+
+    async def get_guidewords_by_study(self, hazop_study_id: str) -> List[GuidewordResponse]:
+        """Get all guidewords for a study"""
+        guidewords = await self.guideword_repo.get_by_study_id(hazop_study_id)
+        return [self._guideword_to_response(g) for g in guidewords]
+
+    async def update_guideword(self, guideword_id: str, update_data: GuidewordUpdate) -> GuidewordResponse:
+        """Update a guideword"""
+        guideword = await self.guideword_repo.update(guideword_id, update_data)
+        if not guideword:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guideword not found")
+        return self._guideword_to_response(guideword)
+
+    async def delete_guideword(self, guideword_id: str) -> dict:
+        """Delete a guideword"""
+        success = await self.guideword_repo.delete(guideword_id)
+        if not success:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guideword not found")
+        return {"message": "Guideword deleted successfully"}
+
+    # ==================== Hazard Methods ====================
+    async def create_hazard(self, hazard_data: HazardCreate, upload_method: str, uploaded_by: str) -> HazardResponse:
+        """Create a single hazard"""
+        hazard = await self.hazard_repo.create(hazard_data, upload_method, uploaded_by)
+        return self._hazard_to_response(hazard)
+
+    async def create_hazards_bulk(self, hazards: List[HazardCreate], upload_method: str, uploaded_by: str) -> BulkUploadResponse:
+        """Create multiple hazards at once"""
+        created_hazards = await self.hazard_repo.create_many(hazards, upload_method, uploaded_by)
+        
+        return BulkUploadResponse(
+            success=True,
+            data_type="hazards",
+            count=len(created_hazards),
+            items=[self._hazard_to_response(h).model_dump() for h in created_hazards],
+            message=f"Successfully created {len(created_hazards)} hazards"
+        )
+
+    async def get_hazards_by_study(self, hazop_study_id: str) -> List[HazardResponse]:
+        """Get all hazards for a study"""
+        hazards = await self.hazard_repo.get_by_study_id(hazop_study_id)
+        return [self._hazard_to_response(h) for h in hazards]
+
+    async def update_hazard(self, hazard_id: str, update_data: HazardUpdate) -> HazardResponse:
+        """Update a hazard"""
+        hazard = await self.hazard_repo.update(hazard_id, update_data)
+        if not hazard:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hazard not found")
+        return self._hazard_to_response(hazard)
+
+    async def delete_hazard(self, hazard_id: str) -> dict:
+        """Delete a hazard"""
+        success = await self.hazard_repo.delete(hazard_id)
+        if not success:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hazard not found")
+        return {"message": "Hazard deleted successfully"}
+
+    # ==================== Helper Methods ====================
+    def _function_to_response(self, function) -> FunctionResponse:
+        response_dict = function.model_dump()
+        response_dict["id"] = str(response_dict.pop("_id"))
+        return FunctionResponse(**response_dict)
+
+    def _guideword_to_response(self, guideword) -> GuidewordResponse:
+        response_dict = guideword.model_dump()
+        response_dict["id"] = str(response_dict.pop("_id"))
+        return GuidewordResponse(**response_dict)
+
+    def _hazard_to_response(self, hazard) -> HazardResponse:
+        response_dict = hazard.model_dump()
+        response_dict["id"] = str(response_dict.pop("_id"))
+        return HazardResponse(**response_dict)
