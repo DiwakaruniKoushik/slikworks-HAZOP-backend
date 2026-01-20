@@ -1034,5 +1034,3 @@ For issues and questions:
 - [ ] Integration with other safety systems
 
 ---
-
-**Built with ❤️ for Safety Engineers**
