@@ -20,6 +20,7 @@ class PyObjectId(ObjectId):
 
 # ==================== Function Models ====================
 class FunctionBase(BaseModel):
+    project_id: str
     hazop_study_id: str
     function_id: str  # Custom ID like F001, F002
     name: str
@@ -64,6 +65,7 @@ class FunctionResponse(BaseModel):
 
 # ==================== Guideword Models ====================
 class GuidewordBase(BaseModel):
+    project_id: str
     hazop_study_id: str
     guideword_id: str  # Custom ID like GW001, GW002
     name: str
@@ -108,6 +110,7 @@ class GuidewordResponse(BaseModel):
 
 # ==================== Hazard Models ====================
 class HazardBase(BaseModel):
+    project_id: str
     hazop_study_id: str
     hazard_id: str  # Custom ID like H001, H002
     name: str

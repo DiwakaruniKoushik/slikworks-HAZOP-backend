@@ -3,6 +3,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from typing import List
 from app.deps import get_db
 from app.services.hazard_mapping_service import HazardMappingService
+from app.utils.webhook_helper import trigger_hazop_update_webhook
 from app.models.hazard_mapping import (
     HazardMappingCreate,
     HazardMappingUpdate,
@@ -17,18 +18,18 @@ async def create_hazard_override(
     mapping: HazardMappingCreate,
     db: AsyncIOMotorDatabase = Depends(get_db)
 ):
-    """
-    Create a manual override for Function+Guideword → Hazards mapping
-    
-    This allows users to:
-    - Reject AI suggestions and define their own hazards
-    - Map specific hazards to Function+Guideword pairs
-    - Add notes explaining their reasoning
-    
-    Once created, this override will be used instead of AI matching
-    """
+    """Create a manual override for Function+Guideword → Hazards mapping"""
     service = HazardMappingService(db)
-    return await service.create_override(mapping)
+    result = await service.create_override(mapping)
+    
+    # ✅ NEW: Trigger webhook
+    await trigger_hazop_update_webhook(
+        project_id=mapping.project_id,
+        user_email=mapping.created_by,
+        update_type="mapping"
+    )
+    
+    return result
 
 
 @router.get("/override/{hazop_study_id}/{function_id}/{guideword_id}", response_model=HazardMappingResponse)
@@ -65,15 +66,24 @@ async def update_hazard_override(
     update_data: HazardMappingUpdate,
     db: AsyncIOMotorDatabase = Depends(get_db)
 ):
-    """
-    Update an existing manual override
-    
-    Can update:
-    - hazard_ids: Change which hazards are mapped
-    - notes: Update reasoning/notes
-    """
+    """Update an existing manual override"""
     service = HazardMappingService(db)
-    return await service.update_override(mapping_id, update_data)
+    
+    # ✅ Get mapping before update to find project_id
+    mapping = await service.mapping_repo.get_by_id(mapping_id)
+    project_id = mapping.project_id if mapping else None
+    
+    result = await service.update_override(mapping_id, update_data)
+    
+    # ✅ NEW: Trigger webhook
+    if project_id:
+        await trigger_hazop_update_webhook(
+            project_id=project_id,
+            user_email="system",
+            update_type="mapping"
+        )
+    
+    return result
 
 
 @router.delete("/override/{hazop_study_id}/{function_id}/{guideword_id}")
@@ -83,10 +93,23 @@ async def delete_hazard_override(
     guideword_id: str,
     db: AsyncIOMotorDatabase = Depends(get_db)
 ):
-    """
-    Delete manual override for Function+Guideword pair
-    
-    After deletion, AI matching will be used again for this pair
-    """
+    """Delete manual override for Function+Guideword pair"""
     service = HazardMappingService(db)
-    return await service.delete_override(hazop_study_id, function_id, guideword_id)
+    
+    # ✅ Get mapping before deleting
+    mapping = await service.mapping_repo.get_by_function_guideword(
+        hazop_study_id, function_id, guideword_id
+    )
+    project_id = mapping.project_id if mapping else None
+    
+    result = await service.delete_override(hazop_study_id, function_id, guideword_id)
+    
+    # ✅ NEW: Trigger webhook
+    if project_id:
+        await trigger_hazop_update_webhook(
+            project_id=project_id,
+            user_email="system",
+            update_type="mapping"
+        )
+    
+    return result

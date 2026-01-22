@@ -20,6 +20,7 @@ class PyObjectId(ObjectId):
 
 
 class HazardMappingBase(BaseModel):
+    project_id: str
     hazop_study_id: str
     function_id: str  # Custom ID like F001
     guideword_id: str  # Custom ID like GW001

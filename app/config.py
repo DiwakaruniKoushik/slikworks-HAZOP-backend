@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     COLLABORATION_SERVICE_URL: str = "http://127.0.0.1:5001"
     COLLABORATION_WEBHOOK_SECRET: str
     
+    # ✅ NEW: Collaboration Backend for WebSocket broadcasts
+    COLLABORATION_BACKEND_URL: str = "http://127.0.0.1:5002"
+    
     # Service
     SERVICE_PORT: int = 5003
     
@@ -24,7 +27,7 @@ class Settings(BaseSettings):
     TESSERACT_CMD: str = ""
     
     # LLM Configuration (Optional - for fallback matching)
-    ANTHROPIC_API_KEY: str = ""  # Optional: for LLM fallback
+    ANTHROPIC_API_KEY: str = ""
     LLM_MODEL: str = "claude-sonnet-4-20250514"
     
     def get_tesseract_path(self) -> str:

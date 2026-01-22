@@ -11,24 +11,24 @@ class PyObjectId(ObjectId):
     @classmethod
     def validate(cls, v):
         if not ObjectId.is_valid(v):
-            raise ValueError("Invalid objectid")
+            raise ValueError("Invalid ObjectId")
         return ObjectId(v)
 
     @classmethod
     def __get_pydantic_json_schema__(cls, field_schema):
         field_schema.update(type="string")
 
-
 class ArchitectureBase(BaseModel):
+    project_id: str  # ✅ ADD THIS
     hazop_study_id: str
-    file_name: str
+    filename: str
     file_type: str
     file_size: int
     uploaded_by: str
     is_visible: bool = False
 
 class ArchitectureCreate(ArchitectureBase):
-    file_data: str  # Base64 encoded file data
+    file_data: str
 
 class ArchitectureUpdate(BaseModel):
     is_visible: Optional[bool] = None
@@ -47,6 +47,7 @@ class ArchitectureInDB(ArchitectureBase):
 
 class ArchitectureResponse(BaseModel):
     id: str
+    project_id: str  # ✅ ADD THIS
     hazop_study_id: str
     filename: str
     file_type: str
@@ -55,7 +56,7 @@ class ArchitectureResponse(BaseModel):
     is_visible: bool
     uploaded_at: datetime
     updated_at: datetime
-    file_data: Optional[str] = None  # Only included when explicitly requested
+    file_data: Optional[str] = None
 
     class Config:
         from_attributes = True

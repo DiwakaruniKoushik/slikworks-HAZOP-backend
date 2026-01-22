@@ -11,6 +11,7 @@ from app.models.hazop_data import (
     HazardCreate, HazardResponse, HazardUpdate,
     BulkUploadResponse
 )
+from app.utils.webhook_helper import trigger_hazop_update_webhook
 
 router = APIRouter()
 
@@ -18,6 +19,7 @@ router = APIRouter()
 
 @router.post("/functions/manual", response_model=BulkUploadResponse)
 async def create_functions_manual(
+    project_id: str,
     hazop_study_id: str,
     uploaded_by: str,
     functions: List[FunctionCreate],
@@ -32,11 +34,21 @@ async def create_functions_manual(
     )
     
     service = HazopDataService(db)
-    return await service.create_functions_bulk(validated_functions, "manual", uploaded_by)
+    result = await service.create_functions_bulk(validated_functions, "manual", uploaded_by)
+    
+    # Trigger webhook for real-time updates
+    await trigger_hazop_update_webhook(
+        project_id=project_id,
+        user_email=uploaded_by,
+        update_type="functions"
+    )
+    
+    return result
 
 
 @router.post("/functions/excel", response_model=BulkUploadResponse)
 async def create_functions_excel(
+    project_id: str = Form(...),
     hazop_study_id: str = Form(...),
     uploaded_by: str = Form(...),
     file: UploadFile = File(...),
@@ -63,11 +75,21 @@ async def create_functions_excel(
     validated_functions = processor.validate_excel_data(items, "functions")
     
     service = HazopDataService(db)
-    return await service.create_functions_bulk(validated_functions, "excel", uploaded_by)
+    result = await service.create_functions_bulk(validated_functions, "excel", uploaded_by)
+    
+    # Trigger webhook for real-time updates
+    await trigger_hazop_update_webhook(
+        project_id=project_id,
+        user_email=uploaded_by,
+        update_type="functions"
+    )
+    
+    return result
 
 
 @router.post("/functions/image", response_model=BulkUploadResponse)
 async def create_functions_image(
+    project_id: str = Form(...),
     hazop_study_id: str = Form(...),
     uploaded_by: str = Form(...),
     file: UploadFile = File(...),
@@ -93,7 +115,16 @@ async def create_functions_image(
     validated_functions = processor.validate_excel_data(items, "functions")
     
     service = HazopDataService(db)
-    return await service.create_functions_bulk(validated_functions, "image", uploaded_by)
+    result = await service.create_functions_bulk(validated_functions, "image", uploaded_by)
+    
+    # Trigger webhook for real-time updates
+    await trigger_hazop_update_webhook(
+        project_id=project_id,
+        user_email=uploaded_by,
+        update_type="functions"
+    )
+    
+    return result
 
 
 @router.get("/functions/study/{hazop_study_id}", response_model=List[FunctionResponse])
@@ -127,7 +158,22 @@ async def update_function(
 ):
     """Update a function"""
     service = HazopDataService(db)
-    return await service.update_function(function_id, update_data)
+    
+    # Get function to find project_id before updating
+    function = await service.function_repo.get_by_id(function_id)
+    project_id = function.project_id if function else None
+    
+    result = await service.update_function(function_id, update_data)
+    
+    # Trigger webhook for real-time updates
+    if project_id:
+        await trigger_hazop_update_webhook(
+            project_id=project_id,
+            user_email="system",
+            update_type="functions"
+        )
+    
+    return result
 
 
 @router.delete("/functions/{function_id}")
@@ -137,13 +183,29 @@ async def delete_function(
 ):
     """Delete a function"""
     service = HazopDataService(db)
-    return await service.delete_function(function_id)
+    
+    # Get function before deleting to find project_id
+    function = await service.function_repo.get_by_id(function_id)
+    project_id = function.project_id if function else None
+    
+    result = await service.delete_function(function_id)
+    
+    # Trigger webhook for real-time updates
+    if project_id:
+        await trigger_hazop_update_webhook(
+            project_id=project_id,
+            user_email="system",
+            update_type="functions"
+        )
+    
+    return result
 
 
 # ==================== GUIDEWORDS ENDPOINTS ====================
 
 @router.post("/guidewords/manual", response_model=BulkUploadResponse)
 async def create_guidewords_manual(
+    project_id: str,
     hazop_study_id: str,
     uploaded_by: str,
     guidewords: List[GuidewordCreate],
@@ -158,11 +220,21 @@ async def create_guidewords_manual(
     )
     
     service = HazopDataService(db)
-    return await service.create_guidewords_bulk(validated_guidewords, "manual", uploaded_by)
+    result = await service.create_guidewords_bulk(validated_guidewords, "manual", uploaded_by)
+    
+    # Trigger webhook for real-time updates
+    await trigger_hazop_update_webhook(
+        project_id=project_id,
+        user_email=uploaded_by,
+        update_type="guidewords"
+    )
+    
+    return result
 
 
 @router.post("/guidewords/excel", response_model=BulkUploadResponse)
 async def create_guidewords_excel(
+    project_id: str = Form(...),
     hazop_study_id: str = Form(...),
     uploaded_by: str = Form(...),
     file: UploadFile = File(...),
@@ -189,11 +261,21 @@ async def create_guidewords_excel(
     validated_guidewords = processor.validate_excel_data(items, "guidewords")
     
     service = HazopDataService(db)
-    return await service.create_guidewords_bulk(validated_guidewords, "excel", uploaded_by)
+    result = await service.create_guidewords_bulk(validated_guidewords, "excel", uploaded_by)
+    
+    # Trigger webhook for real-time updates
+    await trigger_hazop_update_webhook(
+        project_id=project_id,
+        user_email=uploaded_by,
+        update_type="guidewords"
+    )
+    
+    return result
 
 
 @router.post("/guidewords/image", response_model=BulkUploadResponse)
 async def create_guidewords_image(
+    project_id: str = Form(...),
     hazop_study_id: str = Form(...),
     uploaded_by: str = Form(...),
     file: UploadFile = File(...),
@@ -219,7 +301,16 @@ async def create_guidewords_image(
     validated_guidewords = processor.validate_excel_data(items, "guidewords")
     
     service = HazopDataService(db)
-    return await service.create_guidewords_bulk(validated_guidewords, "image", uploaded_by)
+    result = await service.create_guidewords_bulk(validated_guidewords, "image", uploaded_by)
+    
+    # Trigger webhook for real-time updates
+    await trigger_hazop_update_webhook(
+        project_id=project_id,
+        user_email=uploaded_by,
+        update_type="guidewords"
+    )
+    
+    return result
 
 
 @router.get("/guidewords/study/{hazop_study_id}", response_model=List[GuidewordResponse])
@@ -253,7 +344,22 @@ async def update_guideword(
 ):
     """Update a guideword"""
     service = HazopDataService(db)
-    return await service.update_guideword(guideword_id, update_data)
+    
+    # Get guideword to find project_id before updating
+    guideword = await service.guideword_repo.get_by_id(guideword_id)
+    project_id = guideword.project_id if guideword else None
+    
+    result = await service.update_guideword(guideword_id, update_data)
+    
+    # Trigger webhook for real-time updates
+    if project_id:
+        await trigger_hazop_update_webhook(
+            project_id=project_id,
+            user_email="system",
+            update_type="guidewords"
+        )
+    
+    return result
 
 
 @router.delete("/guidewords/{guideword_id}")
@@ -263,13 +369,29 @@ async def delete_guideword(
 ):
     """Delete a guideword"""
     service = HazopDataService(db)
-    return await service.delete_guideword(guideword_id)
+    
+    # Get guideword before deleting to find project_id
+    guideword = await service.guideword_repo.get_by_id(guideword_id)
+    project_id = guideword.project_id if guideword else None
+    
+    result = await service.delete_guideword(guideword_id)
+    
+    # Trigger webhook for real-time updates
+    if project_id:
+        await trigger_hazop_update_webhook(
+            project_id=project_id,
+            user_email="system",
+            update_type="guidewords"
+        )
+    
+    return result
 
 
 # ==================== HAZARDS ENDPOINTS ====================
 
 @router.post("/hazards/manual", response_model=BulkUploadResponse)
 async def create_hazards_manual(
+    project_id: str,
     hazop_study_id: str,
     uploaded_by: str,
     hazards: List[HazardCreate],
@@ -284,11 +406,21 @@ async def create_hazards_manual(
     )
     
     service = HazopDataService(db)
-    return await service.create_hazards_bulk(validated_hazards, "manual", uploaded_by)
+    result = await service.create_hazards_bulk(validated_hazards, "manual", uploaded_by)
+    
+    # Trigger webhook for real-time updates
+    await trigger_hazop_update_webhook(
+        project_id=project_id,
+        user_email=uploaded_by,
+        update_type="hazards"
+    )
+    
+    return result
 
 
 @router.post("/hazards/excel", response_model=BulkUploadResponse)
 async def create_hazards_excel(
+    project_id: str = Form(...),
     hazop_study_id: str = Form(...),
     uploaded_by: str = Form(...),
     file: UploadFile = File(...),
@@ -315,11 +447,21 @@ async def create_hazards_excel(
     validated_hazards = processor.validate_excel_data(items, "hazards")
     
     service = HazopDataService(db)
-    return await service.create_hazards_bulk(validated_hazards, "excel", uploaded_by)
+    result = await service.create_hazards_bulk(validated_hazards, "excel", uploaded_by)
+    
+    # Trigger webhook for real-time updates
+    await trigger_hazop_update_webhook(
+        project_id=project_id,
+        user_email=uploaded_by,
+        update_type="hazards"
+    )
+    
+    return result
 
 
 @router.post("/hazards/image", response_model=BulkUploadResponse)
 async def create_hazards_image(
+    project_id: str = Form(...),
     hazop_study_id: str = Form(...),
     uploaded_by: str = Form(...),
     file: UploadFile = File(...),
@@ -345,7 +487,16 @@ async def create_hazards_image(
     validated_hazards = processor.validate_excel_data(items, "hazards")
     
     service = HazopDataService(db)
-    return await service.create_hazards_bulk(validated_hazards, "image", uploaded_by)
+    result = await service.create_hazards_bulk(validated_hazards, "image", uploaded_by)
+    
+    # Trigger webhook for real-time updates
+    await trigger_hazop_update_webhook(
+        project_id=project_id,
+        user_email=uploaded_by,
+        update_type="hazards"
+    )
+    
+    return result
 
 
 @router.get("/hazards/study/{hazop_study_id}", response_model=List[HazardResponse])
@@ -379,7 +530,22 @@ async def update_hazard(
 ):
     """Update a hazard"""
     service = HazopDataService(db)
-    return await service.update_hazard(hazard_id, update_data)
+    
+    # Get hazard to find project_id before updating
+    hazard = await service.hazard_repo.get_by_id(hazard_id)
+    project_id = hazard.project_id if hazard else None
+    
+    result = await service.update_hazard(hazard_id, update_data)
+    
+    # Trigger webhook for real-time updates
+    if project_id:
+        await trigger_hazop_update_webhook(
+            project_id=project_id,
+            user_email="system",
+            update_type="hazards"
+        )
+    
+    return result
 
 
 @router.delete("/hazards/{hazard_id}")
@@ -389,4 +555,19 @@ async def delete_hazard(
 ):
     """Delete a hazard"""
     service = HazopDataService(db)
-    return await service.delete_hazard(hazard_id)
+    
+    # Get hazard before deleting to find project_id
+    hazard = await service.hazard_repo.get_by_id(hazard_id)
+    project_id = hazard.project_id if hazard else None
+    
+    result = await service.delete_hazard(hazard_id)
+    
+    # Trigger webhook for real-time updates
+    if project_id:
+        await trigger_hazop_update_webhook(
+            project_id=project_id,
+            user_email="system",
+            update_type="hazards"
+        )
+    
+    return result
