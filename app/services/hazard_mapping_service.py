@@ -1,12 +1,17 @@
+# app/services/hazard_mapping_service.py
+
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from typing import List, Dict
 from fastapi import HTTPException, status
+from datetime import datetime
 from app.repos.hazard_mapping_repo import HazardMappingRepository
 from app.repos.hazop_data_repo import HazardRepository
 from app.models.hazard_mapping import (
     HazardMappingCreate,
     HazardMappingUpdate,
-    HazardMappingResponse
+    HazardMappingResponse,
+    AddCommentRequest,
+    CommentInDB
 )
 
 
@@ -115,6 +120,46 @@ class HazardMappingService:
             )
         
         return {"message": "Override deleted successfully"}
+    
+    # ============================================================================
+    # ✅ NEW METHODS - Comment Management
+    # ============================================================================
+    
+    async def add_comment(
+        self,
+        mapping_id: str,
+        comment_data: AddCommentRequest
+    ) -> HazardMappingResponse:
+        """Add a comment to a mapping"""
+        # Get existing mapping
+        existing = await self.mapping_repo.get_by_id(mapping_id)
+        if not existing:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Mapping not found"
+            )
+        
+        # Create comment
+        comment = CommentInDB(
+            user_id=comment_data.user_id,
+            user_name=comment_data.user_name,
+            text=comment_data.text
+        )
+        
+        # Add comment to mapping
+        updated = await self.mapping_repo.add_comment(mapping_id, comment)
+        
+        if not updated:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Failed to add comment"
+            )
+        
+        return await self._to_response(updated)
+    
+    # ============================================================================
+    # Helper Methods
+    # ============================================================================
     
     async def _validate_hazards(self, hazop_study_id: str, hazard_ids: List[str]):
         """Validate that all hazard IDs exist in the study"""

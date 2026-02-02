@@ -1,13 +1,17 @@
+# app/api/v1/hazard_mapping.py
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from typing import List
+from typing import List, Literal
 from app.deps import get_db
 from app.services.hazard_mapping_service import HazardMappingService
 from app.utils.webhook_helper import trigger_hazop_update_webhook
 from app.models.hazard_mapping import (
     HazardMappingCreate,
     HazardMappingUpdate,
-    HazardMappingResponse
+    HazardMappingResponse,
+    AddCommentRequest,
+    CommentResponse
 )
 
 router = APIRouter()
@@ -22,11 +26,11 @@ async def create_hazard_override(
     service = HazardMappingService(db)
     result = await service.create_override(mapping)
     
-    # ✅ NEW: Trigger webhook
     await trigger_hazop_update_webhook(
         project_id=mapping.project_id,
         user_email=mapping.created_by,
-        update_type="mapping"
+        update_type="mapping",
+        hazop_id=mapping.hazop_study_id
     )
     
     return result
@@ -69,18 +73,18 @@ async def update_hazard_override(
     """Update an existing manual override"""
     service = HazardMappingService(db)
     
-    # ✅ Get mapping before update to find project_id
     mapping = await service.mapping_repo.get_by_id(mapping_id)
     project_id = mapping.project_id if mapping else None
+    hazop_study_id = mapping.hazop_study_id if mapping else None
     
     result = await service.update_override(mapping_id, update_data)
     
-    # ✅ NEW: Trigger webhook
     if project_id:
         await trigger_hazop_update_webhook(
             project_id=project_id,
             user_email="system",
-            update_type="mapping"
+            update_type="mapping",
+            hazop_id=hazop_study_id
         )
     
     return result
@@ -96,7 +100,6 @@ async def delete_hazard_override(
     """Delete manual override for Function+Guideword pair"""
     service = HazardMappingService(db)
     
-    # ✅ Get mapping before deleting
     mapping = await service.mapping_repo.get_by_function_guideword(
         hazop_study_id, function_id, guideword_id
     )
@@ -104,12 +107,112 @@ async def delete_hazard_override(
     
     result = await service.delete_override(hazop_study_id, function_id, guideword_id)
     
-    # ✅ NEW: Trigger webhook
     if project_id:
         await trigger_hazop_update_webhook(
             project_id=project_id,
             user_email="system",
-            update_type="mapping"
+            update_type="mapping",
+            hazop_id=hazop_study_id
         )
     
     return result
+
+
+# ============================================================================
+# ✅ NEW ENDPOINTS - Status Management
+# ============================================================================
+
+@router.patch("/override/{mapping_id}/status", response_model=HazardMappingResponse)
+async def update_mapping_status(
+    mapping_id: str,
+    status_value: Literal["in_progress", "in_review", "completed"],
+    db: AsyncIOMotorDatabase = Depends(get_db)
+):
+    """Update status of a hazard mapping"""
+    service = HazardMappingService(db)
+    
+    mapping = await service.mapping_repo.get_by_id(mapping_id)
+    if not mapping:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Mapping not found"
+        )
+    
+    project_id = mapping.project_id
+    hazop_study_id = mapping.hazop_study_id
+    
+    # Update status
+    update_data = HazardMappingUpdate(status=status_value)
+    result = await service.update_override(mapping_id, update_data)
+    
+    await trigger_hazop_update_webhook(
+        project_id=project_id,
+        user_email="system",
+        update_type="mapping",
+        hazop_id=hazop_study_id
+    )
+    
+    return result
+
+
+# ============================================================================
+# ✅ NEW ENDPOINTS - Comment Management
+# ============================================================================
+
+@router.post("/override/{mapping_id}/comments", response_model=HazardMappingResponse)
+async def add_comment(
+    mapping_id: str,
+    comment: AddCommentRequest,
+    db: AsyncIOMotorDatabase = Depends(get_db)
+):
+    """Add a comment to a hazard mapping"""
+    service = HazardMappingService(db)
+    
+    mapping = await service.mapping_repo.get_by_id(mapping_id)
+    if not mapping:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Mapping not found"
+        )
+    
+    project_id = mapping.project_id
+    hazop_study_id = mapping.hazop_study_id
+    
+    # Add comment
+    result = await service.add_comment(mapping_id, comment)
+    
+    await trigger_hazop_update_webhook(
+        project_id=project_id,
+        user_email=comment.user_id,
+        update_type="mapping",
+        hazop_id=hazop_study_id
+    )
+    
+    return result
+
+
+@router.get("/override/{mapping_id}/comments", response_model=List[CommentResponse])
+async def get_comments(
+    mapping_id: str,
+    db: AsyncIOMotorDatabase = Depends(get_db)
+):
+    """Get all comments for a hazard mapping"""
+    service = HazardMappingService(db)
+    
+    mapping = await service.mapping_repo.get_by_id(mapping_id)
+    if not mapping:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Mapping not found"
+        )
+    
+    return [
+        CommentResponse(
+            id=comment.id,
+            user_id=comment.user_id,
+            user_name=comment.user_name,
+            text=comment.text,
+            timestamp=comment.timestamp
+        )
+        for comment in mapping.comments
+    ]

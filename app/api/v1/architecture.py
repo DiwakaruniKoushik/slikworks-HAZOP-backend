@@ -42,7 +42,7 @@ async def upload_architecture(
     
     service = ArchitectureService(db)
     result = await service.upload_architecture(architecture_data)
-    await trigger_hazop_update_webhook(project_id=project_id, user_email=uploaded_by, update_type="architecture")
+    await trigger_hazop_update_webhook(project_id=project_id, user_email=uploaded_by, update_type="architecture", hazop_id=hazop_study_id)
     return result
 
 @router.get("/study/{hazop_study_id}", response_model=List[ArchitectureResponse])
@@ -75,12 +75,13 @@ async def toggle_architecture_visibility(
     service = ArchitectureService(db)
     result=  await service.toggle_architecture_visibility(architecture_id, is_visible)
 
-    architecture = await service.architecture_repo.get_by_id(architecture_id)
+    architecture = await service.repo.get_by_id(architecture_id)
     if architecture:
         await trigger_hazop_update_webhook(
             project_id=architecture.project_id,
             user_email="system",  # Or get from auth header if available
-            update_type="architecture"
+            update_type="architecture",
+            hazop_id=architecture.hazop_study_id
         )
     
     return result
@@ -103,7 +104,7 @@ async def delete_architecture(
     """Delete an architecture"""
     service = ArchitectureService(db)
      # ✅ Get architecture before deleting to trigger webhook
-    architecture = await service.architecture_repo.get_by_id(architecture_id)
+    architecture = await service.repo.get_by_id(architecture_id)
     project_id = architecture.project_id if architecture else None
     
     result = await service.delete_architecture(architecture_id)
@@ -113,7 +114,8 @@ async def delete_architecture(
         await trigger_hazop_update_webhook(
             project_id=project_id,
             user_email="system",
-            update_type="architecture"
+            update_type="architecture",
+            hazop_id=architecture.hazop_study_id
         )
     
     return result

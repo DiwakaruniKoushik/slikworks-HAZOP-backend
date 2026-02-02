@@ -217,16 +217,29 @@ class ImageProcessor:
         else:
             gray = img_array
         
+        height, width = gray.shape
+        if height < 600:  # If image height is less than 600px
+            scale_factor = 600 / height
+            new_width = int(width * scale_factor)
+            gray = cv2.resize(gray, (new_width, 600), interpolation=cv2.INTER_CUBIC)
+    
+        # Apply denoising first
+        denoised = cv2.fastNlMeansDenoising(gray, None, h=10, templateWindowSize=7, searchWindowSize=21)
+        
         # Apply thresholding to get black text on white background
-        _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        binary = cv2.adaptiveThreshold(denoised, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 11, 2)
+         # Optional: Apply morphological operations to clean up
+        kernel = np.ones((1, 1), np.uint8)
+        binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, kernel)
+    
+        # Invert if necessary (Tesseract works better with black text on white background)
+        # Check if the image is mostly dark
+        if np.mean(binary) < 127:
+            binary = cv2.bitwise_not(binary)
+    
+        return binary
         
-        # Optional: Apply denoising
-        denoised = cv2.fastNlMeansDenoising(binary, None, 10, 7, 21)
-        
-        # Optional: Increase contrast
-        # denoised = cv2.equalizeHist(denoised)
-        
-        return denoised
+                
     
     def _parse_ocr_text(
         self,
@@ -256,12 +269,15 @@ class ImageProcessor:
             if data_type == "functions":
                 id_field = "function_id"
                 expected_header_keywords = ["function", "id"]
+                id_prefix = "F"
             elif data_type == "guidewords":
                 id_field = "guideword_id"
                 expected_header_keywords = ["guideword", "id"]
+                id_prefix = "GW"
             elif data_type == "hazards":
                 id_field = "hazard_id"
                 expected_header_keywords = ["hazard", "id"]
+                id_prefix = "H"
             
             # Find header row (skip it)
             data_start_idx = 0
@@ -301,7 +317,10 @@ class ImageProcessor:
                 # Extract ID and Name
                 item_id = parts[0].strip()
                 item_name = ' '.join(parts[1:]).strip()  # Join remaining parts as name
-                
+
+                # Clean up OCR in ID
+                item_id = self._clean_ocr_id(item_id, id_prefix)
+
                 # Validate ID and Name are not empty
                 if not item_id or not item_name:
                     continue
@@ -339,6 +358,47 @@ class ImageProcessor:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Error parsing OCR text: {str(e)}"
             )
+        
+    def _clean_ocr_id(self, ocr_id: str, expected_prefix: str) -> str:
+        """
+    Clean up common OCR errors in IDs
+    
+    Strategy:
+    1. Keep the expected prefix as-is
+    2. Find the numeric portion after the prefix
+    3. Clean only the numeric portion
+        """
+        import re
+    
+        # Use regex to find where the numeric part starts
+        # Match the prefix pattern, then capture everything after
+        prefix_pattern = re.escape(expected_prefix)
+    
+    # Try to match: prefix followed by number-like characters
+        match = re.match(f'^{prefix_pattern}(.*)$', ocr_id, re.IGNORECASE)
+    
+        if match:
+        # Found exact prefix match, clean the number part
+            number_part = match.group(1)
+        else:
+            # Prefix doesn't match exactly, try to find where numbers start
+            # Look for first occurrence of digit or digit-like character
+            number_start = len(expected_prefix)
+            for i in range(len(ocr_id)):
+                if ocr_id[i].isdigit() or ocr_id[i] in 'Ool':
+                    number_start = i
+                    break
+        
+            number_part = ocr_id[number_start:]
+    
+    # Clean the number part
+        cleaned_number = number_part.replace('O', '0')  # Letter O → Zero
+        cleaned_number = cleaned_number.replace('o', '0')  # Lowercase o → Zero
+        cleaned_number = cleaned_number.replace('I', '1')  # Letter I → One
+        cleaned_number = cleaned_number.replace('l', '1')  # Lowercase L → One
+        cleaned_number = cleaned_number.replace('S', '5')  # Letter S → Five
+    
+        return expected_prefix + cleaned_number
 
 
 class ManualProcessor:

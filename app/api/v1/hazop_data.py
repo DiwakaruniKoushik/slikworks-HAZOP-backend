@@ -1,7 +1,16 @@
+# app/api/v1/hazop_data.py
+
+"""
+HAZOP Data Management Endpoints
+Handles Functions, Guidewords, and Hazards with multiple upload methods
+"""
+
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from typing import List
 import base64
+from pydantic import BaseModel, ConfigDict, Field
+
 from app.deps import get_db
 from app.services.hazop_data_service import HazopDataService
 from app.services.upload_processors import ExcelProcessor, ImageProcessor, ManualProcessor
@@ -15,32 +24,67 @@ from app.utils.webhook_helper import trigger_hazop_update_webhook
 
 router = APIRouter()
 
+# ============================================================================
+# REQUEST MODELS FOR MANUAL ENTRY
+# ============================================================================
+
+class FunctionsManualRequest(BaseModel):
+    """Request body for manual function creation"""
+    project_id: str = Field(alias="projectId")
+    hazop_study_id: str = Field(alias="hazopStudyId")
+    uploaded_by: str = Field(alias="uploadedBy")
+    functions: List[FunctionCreate]
+    
+    model_config = ConfigDict(populate_by_name=True)
+
+class GuidewordsManualRequest(BaseModel):
+    """Request body for manual guideword creation"""
+    project_id: str = Field(alias="projectId")
+    hazop_study_id: str = Field(alias="hazopStudyId")
+    uploaded_by: str = Field(alias="uploadedBy")
+    guidewords: List[GuidewordCreate]
+    
+    model_config = ConfigDict(populate_by_name=True)
+
+class HazardsManualRequest(BaseModel):
+    """Request body for manual hazard creation"""
+    project_id: str = Field(alias="projectId")
+    hazop_study_id: str = Field(alias="hazopStudyId")
+    uploaded_by: str = Field(alias="uploadedBy")
+    hazards: List[HazardCreate]
+    
+    model_config = ConfigDict(populate_by_name=True)
+
 # ==================== FUNCTIONS ENDPOINTS ====================
 
 @router.post("/functions/manual", response_model=BulkUploadResponse)
 async def create_functions_manual(
-    project_id: str,
-    hazop_study_id: str,
-    uploaded_by: str,
-    functions: List[FunctionCreate],
+    data: FunctionsManualRequest,
     db: AsyncIOMotorDatabase = Depends(get_db)
 ):
     """Create functions via manual entry"""
     processor = ManualProcessor()
+    
     validated_functions = processor.process_manual_data(
-        [f.model_dump() for f in functions],
+        [f.model_dump() for f in data.functions],
         "functions",
-        hazop_study_id
+        data.hazop_study_id
     )
     
     service = HazopDataService(db)
-    result = await service.create_functions_bulk(validated_functions, "manual", uploaded_by)
+    result = await service.create_functions_bulk(
+        validated_functions, 
+        "manual", 
+        data.uploaded_by,
+        data.project_id,
+        data.hazop_study_id
+    )
     
-    # Trigger webhook for real-time updates
     await trigger_hazop_update_webhook(
-        project_id=project_id,
-        user_email=uploaded_by,
-        update_type="functions"
+        project_id=data.project_id,
+        user_email=data.uploaded_by,
+        update_type="data_setup",
+        hazop_id=data.hazop_study_id
     )
     
     return result
@@ -54,14 +98,7 @@ async def create_functions_excel(
     file: UploadFile = File(...),
     db: AsyncIOMotorDatabase = Depends(get_db)
 ):
-    """Upload functions via Excel file
-    
-    Expected Excel format:
-    | Function ID | Function Name        |
-    |-------------|----------------------|
-    | F001        | Control Temperature  |
-    | F002        | Monitor Pressure     |
-    """
+    """Upload functions via Excel file"""
     if not file.filename.endswith(('.xlsx', '.xls')):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -75,13 +112,19 @@ async def create_functions_excel(
     validated_functions = processor.validate_excel_data(items, "functions")
     
     service = HazopDataService(db)
-    result = await service.create_functions_bulk(validated_functions, "excel", uploaded_by)
+    result = await service.create_functions_bulk(
+        validated_functions, 
+        "excel", 
+        uploaded_by, 
+        project_id, 
+        hazop_study_id
+    )
     
-    # Trigger webhook for real-time updates
     await trigger_hazop_update_webhook(
         project_id=project_id,
         user_email=uploaded_by,
-        update_type="functions"
+        update_type="data_setup",
+        hazop_id=hazop_study_id
     )
     
     return result
@@ -105,23 +148,33 @@ async def create_functions_image(
     file_content = await file.read()
     image_base64 = base64.b64encode(file_content).decode('utf-8')
     
-    processor = ImageProcessor()
-    items = await processor.process_image(
+    # Use ImageProcessor for OCR
+    image_processor = ImageProcessor()
+    items = await image_processor.process_image(
         image_base64,
         file.content_type,
         "functions",
         hazop_study_id
     )
-    validated_functions = processor.validate_excel_data(items, "functions")
+    
+    # Use ExcelProcessor for validation
+    excel_processor = ExcelProcessor()
+    validated_functions = excel_processor.validate_excel_data(items, "functions")
     
     service = HazopDataService(db)
-    result = await service.create_functions_bulk(validated_functions, "image", uploaded_by)
+    result = await service.create_functions_bulk(
+        validated_functions, 
+        "image", 
+        uploaded_by, 
+        project_id, 
+        hazop_study_id
+    )
     
-    # Trigger webhook for real-time updates
     await trigger_hazop_update_webhook(
         project_id=project_id,
         user_email=uploaded_by,
-        update_type="functions"
+        update_type="data_setup",
+        hazop_id=hazop_study_id
     )
     
     return result
@@ -159,18 +212,18 @@ async def update_function(
     """Update a function"""
     service = HazopDataService(db)
     
-    # Get function to find project_id before updating
     function = await service.function_repo.get_by_id(function_id)
     project_id = function.project_id if function else None
+    hazop_study_id = function.hazop_study_id if function else None
     
     result = await service.update_function(function_id, update_data)
     
-    # Trigger webhook for real-time updates
     if project_id:
         await trigger_hazop_update_webhook(
             project_id=project_id,
             user_email="system",
-            update_type="functions"
+            update_type="data_setup",
+            hazop_id=hazop_study_id
         )
     
     return result
@@ -184,18 +237,18 @@ async def delete_function(
     """Delete a function"""
     service = HazopDataService(db)
     
-    # Get function before deleting to find project_id
     function = await service.function_repo.get_by_id(function_id)
     project_id = function.project_id if function else None
+    hazop_study_id = function.hazop_study_id if function else None
     
     result = await service.delete_function(function_id)
     
-    # Trigger webhook for real-time updates
     if project_id:
         await trigger_hazop_update_webhook(
             project_id=project_id,
             user_email="system",
-            update_type="functions"
+            update_type="data_setup",
+            hazop_id=hazop_study_id
         )
     
     return result
@@ -205,28 +258,32 @@ async def delete_function(
 
 @router.post("/guidewords/manual", response_model=BulkUploadResponse)
 async def create_guidewords_manual(
-    project_id: str,
-    hazop_study_id: str,
-    uploaded_by: str,
-    guidewords: List[GuidewordCreate],
+    data: GuidewordsManualRequest,
     db: AsyncIOMotorDatabase = Depends(get_db)
 ):
     """Create guidewords via manual entry"""
     processor = ManualProcessor()
+    
     validated_guidewords = processor.process_manual_data(
-        [g.model_dump() for g in guidewords],
+        [g.model_dump() for g in data.guidewords],
         "guidewords",
-        hazop_study_id
+        data.hazop_study_id
     )
     
     service = HazopDataService(db)
-    result = await service.create_guidewords_bulk(validated_guidewords, "manual", uploaded_by)
+    result = await service.create_guidewords_bulk(
+        validated_guidewords, 
+        "manual", 
+        data.uploaded_by,
+        data.project_id,
+        data.hazop_study_id
+    )
     
-    # Trigger webhook for real-time updates
     await trigger_hazop_update_webhook(
-        project_id=project_id,
-        user_email=uploaded_by,
-        update_type="guidewords"
+        project_id=data.project_id,
+        user_email=data.uploaded_by,
+        update_type="data_setup",
+        hazop_id=data.hazop_study_id
     )
     
     return result
@@ -240,14 +297,7 @@ async def create_guidewords_excel(
     file: UploadFile = File(...),
     db: AsyncIOMotorDatabase = Depends(get_db)
 ):
-    """Upload guidewords via Excel file
-    
-    Expected Excel format:
-    | Guideword ID | Guideword Name |
-    |--------------|----------------|
-    | GW001        | No             |
-    | GW002        | More           |
-    """
+    """Upload guidewords via Excel file"""
     if not file.filename.endswith(('.xlsx', '.xls')):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -261,13 +311,19 @@ async def create_guidewords_excel(
     validated_guidewords = processor.validate_excel_data(items, "guidewords")
     
     service = HazopDataService(db)
-    result = await service.create_guidewords_bulk(validated_guidewords, "excel", uploaded_by)
+    result = await service.create_guidewords_bulk(
+        validated_guidewords, 
+        "excel", 
+        uploaded_by, 
+        project_id, 
+        hazop_study_id
+    )
     
-    # Trigger webhook for real-time updates
     await trigger_hazop_update_webhook(
         project_id=project_id,
         user_email=uploaded_by,
-        update_type="guidewords"
+        update_type="data_setup",
+        hazop_id=hazop_study_id
     )
     
     return result
@@ -291,23 +347,33 @@ async def create_guidewords_image(
     file_content = await file.read()
     image_base64 = base64.b64encode(file_content).decode('utf-8')
     
-    processor = ImageProcessor()
-    items = await processor.process_image(
+    # Use ImageProcessor for OCR
+    image_processor = ImageProcessor()
+    items = await image_processor.process_image(
         image_base64,
         file.content_type,
         "guidewords",
         hazop_study_id
     )
-    validated_guidewords = processor.validate_excel_data(items, "guidewords")
+    
+    # Use ExcelProcessor for validation
+    excel_processor = ExcelProcessor()
+    validated_guidewords = excel_processor.validate_excel_data(items, "guidewords")
     
     service = HazopDataService(db)
-    result = await service.create_guidewords_bulk(validated_guidewords, "image", uploaded_by)
+    result = await service.create_guidewords_bulk(
+        validated_guidewords, 
+        "image", 
+        uploaded_by, 
+        project_id, 
+        hazop_study_id
+    )
     
-    # Trigger webhook for real-time updates
     await trigger_hazop_update_webhook(
         project_id=project_id,
         user_email=uploaded_by,
-        update_type="guidewords"
+        update_type="data_setup",
+        hazop_id=hazop_study_id
     )
     
     return result
@@ -345,18 +411,18 @@ async def update_guideword(
     """Update a guideword"""
     service = HazopDataService(db)
     
-    # Get guideword to find project_id before updating
     guideword = await service.guideword_repo.get_by_id(guideword_id)
     project_id = guideword.project_id if guideword else None
+    hazop_study_id = guideword.hazop_study_id if guideword else None
     
     result = await service.update_guideword(guideword_id, update_data)
     
-    # Trigger webhook for real-time updates
     if project_id:
         await trigger_hazop_update_webhook(
             project_id=project_id,
             user_email="system",
-            update_type="guidewords"
+            update_type="data_setup",
+            hazop_id=hazop_study_id
         )
     
     return result
@@ -370,18 +436,18 @@ async def delete_guideword(
     """Delete a guideword"""
     service = HazopDataService(db)
     
-    # Get guideword before deleting to find project_id
     guideword = await service.guideword_repo.get_by_id(guideword_id)
     project_id = guideword.project_id if guideword else None
+    hazop_study_id = guideword.hazop_study_id if guideword else None
     
     result = await service.delete_guideword(guideword_id)
     
-    # Trigger webhook for real-time updates
     if project_id:
         await trigger_hazop_update_webhook(
             project_id=project_id,
             user_email="system",
-            update_type="guidewords"
+            update_type="data_setup",
+            hazop_id=hazop_study_id
         )
     
     return result
@@ -391,28 +457,32 @@ async def delete_guideword(
 
 @router.post("/hazards/manual", response_model=BulkUploadResponse)
 async def create_hazards_manual(
-    project_id: str,
-    hazop_study_id: str,
-    uploaded_by: str,
-    hazards: List[HazardCreate],
+    data: HazardsManualRequest,
     db: AsyncIOMotorDatabase = Depends(get_db)
 ):
     """Create hazards via manual entry"""
     processor = ManualProcessor()
+    
     validated_hazards = processor.process_manual_data(
-        [h.model_dump() for h in hazards],
+        [h.model_dump() for h in data.hazards],
         "hazards",
-        hazop_study_id
+        data.hazop_study_id
     )
     
     service = HazopDataService(db)
-    result = await service.create_hazards_bulk(validated_hazards, "manual", uploaded_by)
+    result = await service.create_hazards_bulk(
+        validated_hazards, 
+        "manual", 
+        data.uploaded_by,
+        data.project_id,
+        data.hazop_study_id
+    )
     
-    # Trigger webhook for real-time updates
     await trigger_hazop_update_webhook(
-        project_id=project_id,
-        user_email=uploaded_by,
-        update_type="hazards"
+        project_id=data.project_id,
+        user_email=data.uploaded_by,
+        update_type="data_setup",
+        hazop_id=data.hazop_study_id
     )
     
     return result
@@ -426,14 +496,7 @@ async def create_hazards_excel(
     file: UploadFile = File(...),
     db: AsyncIOMotorDatabase = Depends(get_db)
 ):
-    """Upload hazards via Excel file
-    
-    Expected Excel format:
-    | Hazard ID | Hazard Name |
-    |-----------|-------------|
-    | H001      | Fire        |
-    | H002      | Explosion   |
-    """
+    """Upload hazards via Excel file"""
     if not file.filename.endswith(('.xlsx', '.xls')):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -447,13 +510,19 @@ async def create_hazards_excel(
     validated_hazards = processor.validate_excel_data(items, "hazards")
     
     service = HazopDataService(db)
-    result = await service.create_hazards_bulk(validated_hazards, "excel", uploaded_by)
+    result = await service.create_hazards_bulk(
+        validated_hazards, 
+        "excel", 
+        uploaded_by, 
+        project_id, 
+        hazop_study_id
+    )
     
-    # Trigger webhook for real-time updates
     await trigger_hazop_update_webhook(
         project_id=project_id,
         user_email=uploaded_by,
-        update_type="hazards"
+        update_type="data_setup",
+        hazop_id=hazop_study_id
     )
     
     return result
@@ -477,23 +546,33 @@ async def create_hazards_image(
     file_content = await file.read()
     image_base64 = base64.b64encode(file_content).decode('utf-8')
     
-    processor = ImageProcessor()
-    items = await processor.process_image(
+    # Use ImageProcessor for OCR
+    image_processor = ImageProcessor()
+    items = await image_processor.process_image(
         image_base64,
         file.content_type,
         "hazards",
         hazop_study_id
     )
-    validated_hazards = processor.validate_excel_data(items, "hazards")
+    
+    # Use ExcelProcessor for validation
+    excel_processor = ExcelProcessor()
+    validated_hazards = excel_processor.validate_excel_data(items, "hazards")
     
     service = HazopDataService(db)
-    result = await service.create_hazards_bulk(validated_hazards, "image", uploaded_by)
+    result = await service.create_hazards_bulk(
+        validated_hazards, 
+        "image", 
+        uploaded_by, 
+        project_id, 
+        hazop_study_id
+    )
     
-    # Trigger webhook for real-time updates
     await trigger_hazop_update_webhook(
         project_id=project_id,
         user_email=uploaded_by,
-        update_type="hazards"
+        update_type="data_setup",
+        hazop_id=hazop_study_id
     )
     
     return result
@@ -531,18 +610,18 @@ async def update_hazard(
     """Update a hazard"""
     service = HazopDataService(db)
     
-    # Get hazard to find project_id before updating
     hazard = await service.hazard_repo.get_by_id(hazard_id)
     project_id = hazard.project_id if hazard else None
+    hazop_study_id = hazard.hazop_study_id if hazard else None
     
     result = await service.update_hazard(hazard_id, update_data)
     
-    # Trigger webhook for real-time updates
     if project_id:
         await trigger_hazop_update_webhook(
             project_id=project_id,
             user_email="system",
-            update_type="hazards"
+            update_type="data_setup",
+            hazop_id=hazop_study_id
         )
     
     return result
@@ -556,18 +635,18 @@ async def delete_hazard(
     """Delete a hazard"""
     service = HazopDataService(db)
     
-    # Get hazard before deleting to find project_id
     hazard = await service.hazard_repo.get_by_id(hazard_id)
     project_id = hazard.project_id if hazard else None
+    hazop_study_id = hazard.hazop_study_id if hazard else None
     
     result = await service.delete_hazard(hazard_id)
     
-    # Trigger webhook for real-time updates
     if project_id:
         await trigger_hazop_update_webhook(
             project_id=project_id,
             user_email="system",
-            update_type="hazards"
+            update_type="data_setup",
+            hazop_id=hazop_study_id
         )
     
     return result

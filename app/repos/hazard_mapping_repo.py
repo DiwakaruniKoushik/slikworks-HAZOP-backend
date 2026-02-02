@@ -1,38 +1,32 @@
+# app/repos/hazard_mapping_repo.py
+
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from bson import ObjectId
-from typing import Optional, List
+from typing import List, Optional
 from datetime import datetime
-from fastapi import HTTPException, status
-from app.models.hazard_mapping import HazardMappingInDB, HazardMappingCreate, HazardMappingUpdate
+from bson import ObjectId
+from app.models.hazard_mapping import (
+    HazardMappingCreate,
+    HazardMappingUpdate,
+    HazardMappingInDB,
+    CommentInDB
+)
 
 
 class HazardMappingRepository:
     def __init__(self, db: AsyncIOMotorDatabase):
         self.collection = db["hazard_mappings"]
     
-    async def create(self, mapping: HazardMappingCreate) -> HazardMappingInDB:
-        """Create a new hazard mapping override"""
-        # Check if override already exists for this Function+Guideword pair
-        existing = await self.get_by_function_guideword(
-            mapping.hazop_study_id,
-            mapping.function_id,
-            mapping.guideword_id
-        )
-        
-        if existing:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Override already exists for Function {mapping.function_id} + Guideword {mapping.guideword_id}. Use update endpoint instead."
-            )
-        
-        mapping_dict = mapping.model_dump()
+    async def create(self, mapping_data: HazardMappingCreate) -> HazardMappingInDB:
+        """Create a new hazard mapping"""
+        mapping_dict = mapping_data.model_dump()
         mapping_dict["created_at"] = datetime.utcnow()
         mapping_dict["updated_at"] = datetime.utcnow()
+        mapping_dict["comments"] = []  # Initialize empty comments
         
         result = await self.collection.insert_one(mapping_dict)
-        mapping_dict["_id"] = result.inserted_id
         
-        return HazardMappingInDB(**mapping_dict)
+        created = await self.collection.find_one({"_id": result.inserted_id})
+        return HazardMappingInDB(**created)
     
     async def get_by_id(self, mapping_id: str) -> Optional[HazardMappingInDB]:
         """Get mapping by MongoDB ID"""
@@ -40,9 +34,7 @@ class HazardMappingRepository:
             return None
         
         mapping = await self.collection.find_one({"_id": ObjectId(mapping_id)})
-        if mapping:
-            return HazardMappingInDB(**mapping)
-        return None
+        return HazardMappingInDB(**mapping) if mapping else None
     
     async def get_by_function_guideword(
         self,
@@ -50,19 +42,16 @@ class HazardMappingRepository:
         function_id: str,
         guideword_id: str
     ) -> Optional[HazardMappingInDB]:
-        """Get override for specific Function+Guideword pair"""
+        """Get mapping for specific Function+Guideword pair"""
         mapping = await self.collection.find_one({
             "hazop_study_id": hazop_study_id,
             "function_id": function_id,
             "guideword_id": guideword_id
         })
-        
-        if mapping:
-            return HazardMappingInDB(**mapping)
-        return None
+        return HazardMappingInDB(**mapping) if mapping else None
     
     async def get_by_study_id(self, hazop_study_id: str) -> List[HazardMappingInDB]:
-        """Get all overrides for a study"""
+        """Get all mappings for a study"""
         cursor = self.collection.find({"hazop_study_id": hazop_study_id})
         mappings = await cursor.to_list(length=None)
         return [HazardMappingInDB(**m) for m in mappings]
@@ -72,28 +61,20 @@ class HazardMappingRepository:
         mapping_id: str,
         update_data: HazardMappingUpdate
     ) -> Optional[HazardMappingInDB]:
-        """Update an existing mapping"""
+        """Update a mapping"""
         if not ObjectId.is_valid(mapping_id):
             return None
         
-        update_dict = {k: v for k, v in update_data.model_dump().items() if v is not None}
+        update_dict = update_data.model_dump(exclude_unset=True)
+        update_dict["updated_at"] = datetime.utcnow()
         
-        if update_dict:
-            update_dict["updated_at"] = datetime.utcnow()
-            await self.collection.update_one(
-                {"_id": ObjectId(mapping_id)},
-                {"$set": update_dict}
-            )
+        result = await self.collection.find_one_and_update(
+            {"_id": ObjectId(mapping_id)},
+            {"$set": update_dict},
+            return_document=True
+        )
         
-        return await self.get_by_id(mapping_id)
-    
-    async def delete(self, mapping_id: str) -> bool:
-        """Delete a mapping override"""
-        if not ObjectId.is_valid(mapping_id):
-            return False
-        
-        result = await self.collection.delete_one({"_id": ObjectId(mapping_id)})
-        return result.deleted_count > 0
+        return HazardMappingInDB(**result) if result else None
     
     async def delete_by_function_guideword(
         self,
@@ -101,10 +82,34 @@ class HazardMappingRepository:
         function_id: str,
         guideword_id: str
     ) -> bool:
-        """Delete override for specific Function+Guideword pair"""
+        """Delete mapping for Function+Guideword pair"""
         result = await self.collection.delete_one({
             "hazop_study_id": hazop_study_id,
             "function_id": function_id,
             "guideword_id": guideword_id
         })
         return result.deleted_count > 0
+    
+    # ============================================================================
+    # ✅ NEW METHODS - Comment Support
+    # ============================================================================
+    
+    async def add_comment(
+        self,
+        mapping_id: str,
+        comment: CommentInDB
+    ) -> Optional[HazardMappingInDB]:
+        """Add a comment to a mapping"""
+        if not ObjectId.is_valid(mapping_id):
+            return None
+        
+        result = await self.collection.find_one_and_update(
+            {"_id": ObjectId(mapping_id)},
+            {
+                "$push": {"comments": comment.model_dump()},
+                "$set": {"updated_at": datetime.utcnow()}
+            },
+            return_document=True
+        )
+        
+        return HazardMappingInDB(**result) if result else None

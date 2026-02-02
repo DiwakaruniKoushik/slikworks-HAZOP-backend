@@ -1,3 +1,10 @@
+# app/services/hazop_data_service.py
+
+"""
+HAZOP Data Service Layer
+Business logic for Functions, Guidewords, and Hazards
+"""
+
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from typing import List
 from fastapi import HTTPException, status
@@ -6,7 +13,7 @@ from app.models.hazop_data import (
     FunctionCreate, FunctionUpdate, FunctionResponse,
     GuidewordCreate, GuidewordUpdate, GuidewordResponse,
     HazardCreate, HazardUpdate, HazardResponse,
-    BulkUploadResponse
+    BulkUploadResponse, FunctionInDB, HazardInDB, GuidewordInDB
 )
 
 class HazopDataService:
@@ -16,14 +23,23 @@ class HazopDataService:
         self.hazard_repo = HazardRepository(db)
 
     # ==================== Function Methods ====================
-    async def create_function(self, function_data: FunctionCreate, upload_method: str, uploaded_by: str) -> FunctionResponse:
-        """Create a single function"""
-        function = await self.function_repo.create(function_data, upload_method, uploaded_by)
-        return self._function_to_response(function)
-
-    async def create_functions_bulk(self, functions: List[FunctionCreate], upload_method: str, uploaded_by: str) -> BulkUploadResponse:
+    
+    async def create_functions_bulk(
+        self, 
+        functions: List[FunctionCreate], 
+        upload_method: str, 
+        uploaded_by: str,
+        project_id: str,
+        hazop_study_id: str
+    ) -> BulkUploadResponse:
         """Create multiple functions at once"""
-        created_functions = await self.function_repo.create_many(functions, upload_method, uploaded_by)
+        created_functions = await self.function_repo.create_many(
+            functions, 
+            upload_method, 
+            uploaded_by,
+            project_id,
+            hazop_study_id
+        )
         
         return BulkUploadResponse(
             success=True,
@@ -53,14 +69,23 @@ class HazopDataService:
         return {"message": "Function deleted successfully"}
 
     # ==================== Guideword Methods ====================
-    async def create_guideword(self, guideword_data: GuidewordCreate, upload_method: str, uploaded_by: str) -> GuidewordResponse:
-        """Create a single guideword"""
-        guideword = await self.guideword_repo.create(guideword_data, upload_method, uploaded_by)
-        return self._guideword_to_response(guideword)
-
-    async def create_guidewords_bulk(self, guidewords: List[GuidewordCreate], upload_method: str, uploaded_by: str) -> BulkUploadResponse:
+    
+    async def create_guidewords_bulk(
+        self, 
+        guidewords: List[GuidewordCreate], 
+        upload_method: str, 
+        uploaded_by: str,
+        project_id: str,
+        hazop_study_id: str
+    ) -> BulkUploadResponse:
         """Create multiple guidewords at once"""
-        created_guidewords = await self.guideword_repo.create_many(guidewords, upload_method, uploaded_by)
+        created_guidewords = await self.guideword_repo.create_many(
+            guidewords, 
+            upload_method, 
+            uploaded_by,
+            project_id,
+            hazop_study_id
+        )
         
         return BulkUploadResponse(
             success=True,
@@ -90,14 +115,23 @@ class HazopDataService:
         return {"message": "Guideword deleted successfully"}
 
     # ==================== Hazard Methods ====================
-    async def create_hazard(self, hazard_data: HazardCreate, upload_method: str, uploaded_by: str) -> HazardResponse:
-        """Create a single hazard"""
-        hazard = await self.hazard_repo.create(hazard_data, upload_method, uploaded_by)
-        return self._hazard_to_response(hazard)
-
-    async def create_hazards_bulk(self, hazards: List[HazardCreate], upload_method: str, uploaded_by: str) -> BulkUploadResponse:
+    
+    async def create_hazards_bulk(
+        self, 
+        hazards: List[HazardCreate], 
+        upload_method: str, 
+        uploaded_by: str,
+        project_id: str,
+        hazop_study_id: str
+    ) -> BulkUploadResponse:
         """Create multiple hazards at once"""
-        created_hazards = await self.hazard_repo.create_many(hazards, upload_method, uploaded_by)
+        created_hazards = await self.hazard_repo.create_many(
+            hazards, 
+            upload_method, 
+            uploaded_by,
+            project_id,
+            hazop_study_id
+        )
         
         return BulkUploadResponse(
             success=True,
@@ -127,17 +161,24 @@ class HazopDataService:
         return {"message": "Hazard deleted successfully"}
 
     # ==================== Helper Methods ====================
-    def _function_to_response(self, function) -> FunctionResponse:
-        response_dict = function.model_dump()
-        response_dict["id"] = str(response_dict.pop("_id"))
+    
+    def _function_to_response(self, function: FunctionInDB) -> FunctionResponse:
+        """Convert FunctionInDB to FunctionResponse"""
+        response_dict = function.model_dump(by_alias=True)
+        if "_id" in response_dict:
+            response_dict["id"] = str(response_dict.pop("_id"))
         return FunctionResponse(**response_dict)
 
-    def _guideword_to_response(self, guideword) -> GuidewordResponse:
-        response_dict = guideword.model_dump()
-        response_dict["id"] = str(response_dict.pop("_id"))
+    def _guideword_to_response(self, guideword: GuidewordInDB) -> GuidewordResponse:
+        """Convert GuidewordInDB to GuidewordResponse"""
+        response_dict = guideword.model_dump(by_alias=True)
+        if "_id" in response_dict:
+            response_dict["id"] = str(response_dict.pop("_id"))
         return GuidewordResponse(**response_dict)
 
-    def _hazard_to_response(self, hazard) -> HazardResponse:
-        response_dict = hazard.model_dump()
-        response_dict["id"] = str(response_dict.pop("_id"))
+    def _hazard_to_response(self, hazard: HazardInDB) -> HazardResponse:
+        """Convert HazardInDB to HazardResponse"""
+        response_dict = hazard.model_dump(by_alias=True)
+        if "_id" in response_dict:
+            response_dict["id"] = str(response_dict.pop("_id"))
         return HazardResponse(**response_dict)

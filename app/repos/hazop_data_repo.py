@@ -1,3 +1,10 @@
+# app/repos/hazop_data_repo.py
+
+"""
+HAZOP Data Repositories
+Handles database operations for Functions, Guidewords, and Hazards
+"""
+
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from bson import ObjectId
 from typing import Optional, List
@@ -11,13 +18,20 @@ from app.models.hazop_data import (
 
 class FunctionRepository:
     def __init__(self, db: AsyncIOMotorDatabase):
-        self.collection = db["functions"]
+        self.collection = db["hazop_functions"]
 
-    async def create(self, function: FunctionCreate, upload_method: str, uploaded_by: str) -> FunctionInDB:
+    async def create(
+        self, 
+        function: FunctionCreate, 
+        upload_method: str, 
+        uploaded_by: str,
+        project_id: str,
+        hazop_study_id: str
+    ) -> FunctionInDB:
         """Create a new function"""
         # Check if function_id already exists for this study
         existing = await self.collection.find_one({
-            "hazop_study_id": function.hazop_study_id,
+            "hazop_study_id": hazop_study_id,
             "function_id": function.function_id
         })
         
@@ -27,24 +41,36 @@ class FunctionRepository:
                 detail=f"Function with ID '{function.function_id}' already exists in this study"
             )
         
+        # Build complete document
         function_dict = function.model_dump()
-        function_dict["created_at"] = datetime.utcnow()
-        function_dict["updated_at"] = datetime.utcnow()
-        function_dict["upload_method"] = upload_method
-        function_dict["uploaded_by"] = uploaded_by
+        function_dict.update({
+            "project_id": project_id,
+            "hazop_study_id": hazop_study_id,
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow(),
+            "upload_method": upload_method,
+            "uploaded_by": uploaded_by,
+            "order": 0,
+        })
         
         result = await self.collection.insert_one(function_dict)
         function_dict["_id"] = result.inserted_id
         
         return FunctionInDB(**function_dict)
 
-    async def create_many(self, functions: List[FunctionCreate], upload_method: str, uploaded_by: str) -> List[FunctionInDB]:
+    async def create_many(
+        self, 
+        functions: List[FunctionCreate], 
+        upload_method: str, 
+        uploaded_by: str,
+        project_id: str,
+        hazop_study_id: str
+    ) -> List[FunctionInDB]:
         """Create multiple functions"""
         if not functions:
             return []
         
         # Check for existing function_ids
-        hazop_study_id = functions[0].hazop_study_id
         function_ids = [f.function_id for f in functions]
         
         existing = await self.collection.find({
@@ -59,13 +85,20 @@ class FunctionRepository:
                 detail=f"Functions with IDs {existing_ids} already exist in this study"
             )
         
+        # Build complete documents
+        now = datetime.utcnow()
         functions_dict = []
-        for func in functions:
+        for i, func in enumerate(functions):
             func_dict = func.model_dump()
-            func_dict["created_at"] = datetime.utcnow()
-            func_dict["updated_at"] = datetime.utcnow()
-            func_dict["upload_method"] = upload_method
-            func_dict["uploaded_by"] = uploaded_by
+            func_dict.update({
+                "project_id": project_id,
+                "hazop_study_id": hazop_study_id,
+                "created_at": now,
+                "updated_at": now,
+                "upload_method": upload_method,
+                "uploaded_by": uploaded_by,
+                "order": i,
+            })
             functions_dict.append(func_dict)
         
         result = await self.collection.insert_many(functions_dict)
@@ -87,16 +120,6 @@ class FunctionRepository:
             return None
         
         function = await self.collection.find_one({"_id": ObjectId(function_id)})
-        if function:
-            return FunctionInDB(**function)
-        return None
-
-    async def get_by_function_id(self, hazop_study_id: str, function_id: str) -> Optional[FunctionInDB]:
-        """Get function by custom function_id"""
-        function = await self.collection.find_one({
-            "hazop_study_id": hazop_study_id,
-            "function_id": function_id
-        })
         if function:
             return FunctionInDB(**function)
         return None
@@ -125,21 +148,22 @@ class FunctionRepository:
         result = await self.collection.delete_one({"_id": ObjectId(function_id)})
         return result.deleted_count > 0
 
-    async def delete_by_study_id(self, hazop_study_id: str) -> int:
-        """Delete all functions for a study"""
-        result = await self.collection.delete_many({"hazop_study_id": hazop_study_id})
-        return result.deleted_count
-
 
 class GuidewordRepository:
     def __init__(self, db: AsyncIOMotorDatabase):
-        self.collection = db["guidewords"]
+        self.collection = db["hazop_guidewords"]
 
-    async def create(self, guideword: GuidewordCreate, upload_method: str, uploaded_by: str) -> GuidewordInDB:
+    async def create(
+        self, 
+        guideword: GuidewordCreate, 
+        upload_method: str, 
+        uploaded_by: str,
+        project_id: str,
+        hazop_study_id: str
+    ) -> GuidewordInDB:
         """Create a new guideword"""
-        # Check if guideword_id already exists for this study
         existing = await self.collection.find_one({
-            "hazop_study_id": guideword.hazop_study_id,
+            "hazop_study_id": hazop_study_id,
             "guideword_id": guideword.guideword_id
         })
         
@@ -150,23 +174,33 @@ class GuidewordRepository:
             )
         
         guideword_dict = guideword.model_dump()
-        guideword_dict["created_at"] = datetime.utcnow()
-        guideword_dict["updated_at"] = datetime.utcnow()
-        guideword_dict["upload_method"] = upload_method
-        guideword_dict["uploaded_by"] = uploaded_by
+        guideword_dict.update({
+            "project_id": project_id,
+            "hazop_study_id": hazop_study_id,
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow(),
+            "upload_method": upload_method,
+            "uploaded_by": uploaded_by,
+            "order": 0,
+        })
         
         result = await self.collection.insert_one(guideword_dict)
         guideword_dict["_id"] = result.inserted_id
         
         return GuidewordInDB(**guideword_dict)
 
-    async def create_many(self, guidewords: List[GuidewordCreate], upload_method: str, uploaded_by: str) -> List[GuidewordInDB]:
+    async def create_many(
+        self, 
+        guidewords: List[GuidewordCreate], 
+        upload_method: str, 
+        uploaded_by: str,
+        project_id: str,
+        hazop_study_id: str
+    ) -> List[GuidewordInDB]:
         """Create multiple guidewords"""
         if not guidewords:
             return []
         
-        # Check for existing guideword_ids
-        hazop_study_id = guidewords[0].hazop_study_id
         guideword_ids = [g.guideword_id for g in guidewords]
         
         existing = await self.collection.find({
@@ -181,13 +215,19 @@ class GuidewordRepository:
                 detail=f"Guidewords with IDs {existing_ids} already exist in this study"
             )
         
+        now = datetime.utcnow()
         guidewords_dict = []
-        for gw in guidewords:
+        for i, gw in enumerate(guidewords):
             gw_dict = gw.model_dump()
-            gw_dict["created_at"] = datetime.utcnow()
-            gw_dict["updated_at"] = datetime.utcnow()
-            gw_dict["upload_method"] = upload_method
-            gw_dict["uploaded_by"] = uploaded_by
+            gw_dict.update({
+                "project_id": project_id,
+                "hazop_study_id": hazop_study_id,
+                "created_at": now,
+                "updated_at": now,
+                "upload_method": upload_method,
+                "uploaded_by": uploaded_by,
+                "order": i,
+            })
             guidewords_dict.append(gw_dict)
         
         result = await self.collection.insert_many(guidewords_dict)
@@ -209,16 +249,6 @@ class GuidewordRepository:
             return None
         
         guideword = await self.collection.find_one({"_id": ObjectId(guideword_id)})
-        if guideword:
-            return GuidewordInDB(**guideword)
-        return None
-
-    async def get_by_guideword_id(self, hazop_study_id: str, guideword_id: str) -> Optional[GuidewordInDB]:
-        """Get guideword by custom guideword_id"""
-        guideword = await self.collection.find_one({
-            "hazop_study_id": hazop_study_id,
-            "guideword_id": guideword_id
-        })
         if guideword:
             return GuidewordInDB(**guideword)
         return None
@@ -247,21 +277,22 @@ class GuidewordRepository:
         result = await self.collection.delete_one({"_id": ObjectId(guideword_id)})
         return result.deleted_count > 0
 
-    async def delete_by_study_id(self, hazop_study_id: str) -> int:
-        """Delete all guidewords for a study"""
-        result = await self.collection.delete_many({"hazop_study_id": hazop_study_id})
-        return result.deleted_count
-
 
 class HazardRepository:
     def __init__(self, db: AsyncIOMotorDatabase):
-        self.collection = db["hazards"]
+        self.collection = db["hazop_hazards"]
 
-    async def create(self, hazard: HazardCreate, upload_method: str, uploaded_by: str) -> HazardInDB:
+    async def create(
+        self, 
+        hazard: HazardCreate, 
+        upload_method: str, 
+        uploaded_by: str,
+        project_id: str,
+        hazop_study_id: str
+    ) -> HazardInDB:
         """Create a new hazard"""
-        # Check if hazard_id already exists for this study
         existing = await self.collection.find_one({
-            "hazop_study_id": hazard.hazop_study_id,
+            "hazop_study_id": hazop_study_id,
             "hazard_id": hazard.hazard_id
         })
         
@@ -272,23 +303,33 @@ class HazardRepository:
             )
         
         hazard_dict = hazard.model_dump()
-        hazard_dict["created_at"] = datetime.utcnow()
-        hazard_dict["updated_at"] = datetime.utcnow()
-        hazard_dict["upload_method"] = upload_method
-        hazard_dict["uploaded_by"] = uploaded_by
+        hazard_dict.update({
+            "project_id": project_id,
+            "hazop_study_id": hazop_study_id,
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow(),
+            "upload_method": upload_method,
+            "uploaded_by": uploaded_by,
+            "order": 0,
+        })
         
         result = await self.collection.insert_one(hazard_dict)
         hazard_dict["_id"] = result.inserted_id
         
         return HazardInDB(**hazard_dict)
 
-    async def create_many(self, hazards: List[HazardCreate], upload_method: str, uploaded_by: str) -> List[HazardInDB]:
+    async def create_many(
+        self, 
+        hazards: List[HazardCreate], 
+        upload_method: str, 
+        uploaded_by: str,
+        project_id: str,
+        hazop_study_id: str
+    ) -> List[HazardInDB]:
         """Create multiple hazards"""
         if not hazards:
             return []
         
-        # Check for existing hazard_ids
-        hazop_study_id = hazards[0].hazop_study_id
         hazard_ids = [h.hazard_id for h in hazards]
         
         existing = await self.collection.find({
@@ -303,13 +344,19 @@ class HazardRepository:
                 detail=f"Hazards with IDs {existing_ids} already exist in this study"
             )
         
+        now = datetime.utcnow()
         hazards_dict = []
-        for hazard in hazards:
+        for i, hazard in enumerate(hazards):
             hazard_dict = hazard.model_dump()
-            hazard_dict["created_at"] = datetime.utcnow()
-            hazard_dict["updated_at"] = datetime.utcnow()
-            hazard_dict["upload_method"] = upload_method
-            hazard_dict["uploaded_by"] = uploaded_by
+            hazard_dict.update({
+                "project_id": project_id,
+                "hazop_study_id": hazop_study_id,
+                "created_at": now,
+                "updated_at": now,
+                "upload_method": upload_method,
+                "uploaded_by": uploaded_by,
+                "order": i,
+            })
             hazards_dict.append(hazard_dict)
         
         result = await self.collection.insert_many(hazards_dict)
@@ -331,16 +378,6 @@ class HazardRepository:
             return None
         
         hazard = await self.collection.find_one({"_id": ObjectId(hazard_id)})
-        if hazard:
-            return HazardInDB(**hazard)
-        return None
-
-    async def get_by_hazard_id(self, hazop_study_id: str, hazard_id: str) -> Optional[HazardInDB]:
-        """Get hazard by custom hazard_id"""
-        hazard = await self.collection.find_one({
-            "hazop_study_id": hazop_study_id,
-            "hazard_id": hazard_id
-        })
         if hazard:
             return HazardInDB(**hazard)
         return None
@@ -368,8 +405,3 @@ class HazardRepository:
         
         result = await self.collection.delete_one({"_id": ObjectId(hazard_id)})
         return result.deleted_count > 0
-
-    async def delete_by_study_id(self, hazop_study_id: str) -> int:
-        """Delete all hazards for a study"""
-        result = await self.collection.delete_many({"hazop_study_id": hazop_study_id})
-        return result.deleted_count

@@ -1,11 +1,11 @@
 from pydantic_settings import BaseSettings
 from typing import List
 import platform
-
+import os
 class Settings(BaseSettings):
     # Database
     MONGODB_URL: str
-    DATABASE_NAME: str = "hazop_db"
+    DATABASE_NAME: str = "fmea_db"
     
     # API
     API_V1_PREFIX: str = "/api/v1"
@@ -19,7 +19,9 @@ class Settings(BaseSettings):
     
     # ✅ NEW: Collaboration Backend for WebSocket broadcasts
     COLLABORATION_BACKEND_URL: str = "http://127.0.0.1:5002"
-    
+    SUPABASE_URL: str
+    SUPABASE_ANON_KEY: str
+    MONGODB_DATABASE: str
     # Service
     SERVICE_PORT: int = 5003
     
