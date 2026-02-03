@@ -365,13 +365,13 @@ async def update_hazop_study(
     updated_hazop = await db.hazop_studies.find_one({"_id": ObjectId(hazop_id)})
     
     # ✅ NEW: Trigger webhook for real-time updates
-    user_email = await get_user_email(mongo_user_id, db)
-    await trigger_hazop_update_webhook(
-        project_id=updated_hazop["project_id"],
-        user_email=user_email,
-        update_type="general",
-        hazop_id=hazop_id
-    )
+    # user_email = await get_user_email(mongo_user_id, db)
+    # await trigger_hazop_update_webhook(
+    #     project_id=updated_hazop["project_id"],
+    #     user_email=user_email,
+    #     update_type="general",
+    #     hazop_id=hazop_id
+    # )
     
     return HAZOPResponse(
         id=str(updated_hazop["_id"]),
@@ -443,3 +443,58 @@ async def delete_hazop_study(
     )
     
     return {"success": True, "message": "HAZOP study deleted successfully"}
+
+@router.patch("/hazop/{hazop_id}/rename", response_model=HAZOPResponse)
+async def rename_hazop_study(
+    hazop_id: str,
+    data: HAZOPCreate,  # Just needs the name
+    mongo_user_id: str = Depends(get_mongo_user_id),
+    db: AsyncIOMotorDatabase = Depends(get_db)
+):
+    """
+    Rename a HAZOP study (user-initiated action).
+    
+    ✅ TRIGGERS WEBHOOK - Unlike the PATCH /hazop/{id} used by autosave
+    """
+    
+    # Find HAZOP study
+    hazop = await db.hazop_studies.find_one({"_id": ObjectId(hazop_id)})
+    
+    if not hazop:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="HAZOP study not found"
+        )
+    
+    # Update name
+    updates = {
+        "name": data.name,
+        "updated_at": datetime.utcnow().isoformat()
+    }
+    
+    await db.hazop_studies.update_one(
+        {"_id": ObjectId(hazop_id)},
+        {"$set": updates}
+    )
+    
+    # Fetch updated document
+    updated_hazop = await db.hazop_studies.find_one({"_id": ObjectId(hazop_id)})
+    
+    # ✅ Trigger webhook for real-time updates
+    user_email = await get_user_email(mongo_user_id, db)
+    await trigger_hazop_update_webhook(
+        project_id=updated_hazop["project_id"],
+        user_email=user_email,
+        update_type="general",
+        hazop_id=hazop_id
+    )
+    
+    return HAZOPResponse(
+        id=str(updated_hazop["_id"]),
+        projectId=updated_hazop["project_id"],
+        name=updated_hazop["name"],
+        status=updated_hazop.get("status", "draft"),
+        version=updated_hazop.get("version", 1),
+        createdAt=updated_hazop["created_at"],
+        updatedAt=updated_hazop["updated_at"]
+    )

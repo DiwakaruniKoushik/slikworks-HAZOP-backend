@@ -146,7 +146,26 @@ class FunctionRepository:
             return False
         
         result = await self.collection.delete_one({"_id": ObjectId(function_id)})
+
         return result.deleted_count > 0
+    
+    async def get_by_function_id(
+        self, 
+        hazop_study_id: str, 
+        function_id: str
+    ) -> Optional[FunctionInDB]:
+        """
+        Get function by custom function_id (e.g., F001)
+        
+        Args:
+            hazop_study_id: HAZOP study ID
+            function_id: Custom function ID (e.g., F001)
+        """
+        function = await self.collection.find_one({
+            "hazop_study_id": hazop_study_id,
+            "function_id": function_id
+        })
+        return FunctionInDB(**function) if function else None
 
 
 class GuidewordRepository:
@@ -276,6 +295,24 @@ class GuidewordRepository:
         
         result = await self.collection.delete_one({"_id": ObjectId(guideword_id)})
         return result.deleted_count > 0
+    
+    async def get_by_guideword_id(
+        self, 
+        hazop_study_id: str, 
+        guideword_id: str
+    ) -> Optional[GuidewordInDB]:
+        """
+        Get guideword by custom guideword_id (e.g., GW001)
+        
+        Args:
+            hazop_study_id: HAZOP study ID
+            guideword_id: Custom guideword ID (e.g., GW001)
+        """
+        guideword = await self.collection.find_one({
+            "hazop_study_id": hazop_study_id,
+            "guideword_id": guideword_id
+        })
+        return GuidewordInDB(**guideword) if guideword else None
 
 
 class HazardRepository:
@@ -405,3 +442,21 @@ class HazardRepository:
         
         result = await self.collection.delete_one({"_id": ObjectId(hazard_id)})
         return result.deleted_count > 0
+    
+    async def get_by_hazard_id(
+        self, 
+        hazop_study_id: str, 
+        hazard_id: str
+    ) -> Optional[HazardInDB]:
+        """
+        Get hazard by custom hazard_id (e.g., H001)
+        
+        Args:
+            hazop_study_id: HAZOP study ID
+            hazard_id: Custom hazard ID (e.g., H001)
+        """
+        hazard = await self.collection.find_one({
+            "hazop_study_id": hazop_study_id,
+            "hazard_id": hazard_id
+        })
+        return HazardInDB(**hazard) if hazard else None

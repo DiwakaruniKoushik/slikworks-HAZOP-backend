@@ -34,8 +34,8 @@ app.add_middleware(
 app.include_router(hazop.router, prefix="/api/v1", tags=["hazop"])
 app.include_router(architecture.router, prefix="/api/v1/architecture", tags=["architecture"])
 app.include_router(hazop_data.router, prefix="/api/v1/hazop-data", tags=["hazop-data"])
-app.include_router(semantic_matching.router, prefix="/api/v1", tags=["semantic-matching"])
-app.include_router(hazard_mapping.router, prefix="/api/v1", tags=["hazard-mapping"])
+app.include_router(semantic_matching.router, prefix="/api/v1/semantic-matching", tags=["semantic-matching"])
+app.include_router(hazard_mapping.router, prefix="/api/v1/hazard-mapping", tags=["hazard-mapping"])
 
 @app.get("/")
 async def root():

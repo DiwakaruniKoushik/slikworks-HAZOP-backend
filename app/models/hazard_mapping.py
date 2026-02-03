@@ -57,11 +57,17 @@ class CommentInDB(CommentBase):
     timestamp: datetime = Field(default_factory=datetime.utcnow)
 
 class CommentResponse(CommentBase):
-    """Comment response"""
+    """Comment response - with camelCase serialization"""
     id: str
+    user_id: str = Field(..., serialization_alias="userId")
+    user_name: str = Field(..., serialization_alias="userName")
+    text: str
     timestamp: datetime
     
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(
+        from_attributes=True,
+        populate_by_name=True
+    )
 
 # ============================================================================
 # Hazard Mapping Models
@@ -71,15 +77,13 @@ class HazardMappingBase(BaseModel):
     """Base hazard mapping fields"""
     project_id: str
     hazop_study_id: str
-    function_id: str  # Custom ID like F001
-    guideword_id: str  # Custom ID like GW001
-    hazard_ids: List[str]  # List of hazard IDs (custom IDs like H001, H002)
+    function_id: str  # MongoDB _id of function
+    guideword_id: str  # MongoDB _id of guideword
+    hazard_ids: List[str]  # List of hazard custom IDs (H001, H002)
     override_type: Literal["manual", "rejected_ai", "ai_model", "semantic"]
     notes: Optional[str] = None
-    
-    # ✅ NEW FIELDS
     status: Literal["in_progress", "in_review", "completed"] = "in_progress"
-    confidence_score: Optional[float] = None  # For AI/semantic matches
+    confidence_score: Optional[float] = None
 
 class HazardMappingCreate(HazardMappingBase):
     """Create hazard mapping"""
@@ -95,7 +99,7 @@ class HazardMappingInDB(HazardMappingBase):
     """Hazard mapping in database"""
     id: Optional[PyObjectId] = Field(default=None, alias="_id")
     created_by: str
-    comments: List[CommentInDB] = Field(default_factory=list)  # ✅ NEW
+    comments: List[CommentInDB] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
@@ -106,24 +110,27 @@ class HazardMappingInDB(HazardMappingBase):
     )
 
 class HazardMappingResponse(BaseModel):
-    """Hazard mapping response"""
+    """Hazard mapping response - with camelCase serialization for frontend"""
     id: str
-    project_id: str
-    hazop_study_id: str
-    function_id: str
-    guideword_id: str
-    hazard_ids: List[str]
-    hazard_details: List[dict]  # Full hazard information
-    override_type: str
+    project_id: str = Field(..., serialization_alias="projectId")
+    hazop_study_id: str = Field(..., serialization_alias="hazopStudyId")
+    function_id: str = Field(..., serialization_alias="functionId")
+    guideword_id: str = Field(..., serialization_alias="guidewordId")
+    hazard_ids: List[str] = Field(..., serialization_alias="hazardIds")
+    hazard_details: List[dict] = Field(..., serialization_alias="hazardDetails")
+    override_type: str = Field(..., serialization_alias="overrideType")
     notes: Optional[str] = None
-    status: str  # ✅ NEW
-    confidence_score: Optional[float] = None  # ✅ NEW
-    comments: List[CommentResponse] = Field(default_factory=list)  # ✅ NEW
-    created_by: str
-    created_at: datetime
-    updated_at: datetime
+    status: str
+    confidence_score: Optional[float] = Field(None, serialization_alias="confidenceScore")
+    comments: List[CommentResponse] = Field(default_factory=list)
+    created_by: str = Field(..., serialization_alias="createdBy")
+    created_at: datetime = Field(..., serialization_alias="createdAt")
+    updated_at: datetime = Field(..., serialization_alias="updatedAt")
 
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(
+        from_attributes=True,
+        populate_by_name=True
+    )
 
 # ============================================================================
 # Comment-specific Request Models

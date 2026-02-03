@@ -173,7 +173,7 @@ class HazardMappingService:
     
     async def _to_response(self, mapping) -> HazardMappingResponse:
         """Convert DB model to response with full hazard details"""
-        # Get full hazard details
+    # Get full hazard details
         hazard_details = []
         for hazard_id in mapping.hazard_ids:
             hazard = await self.hazard_repo.get_by_hazard_id(
@@ -182,13 +182,21 @@ class HazardMappingService:
             )
             if hazard:
                 hazard_details.append({
-                    "hazard_id": hazard.hazard_id,
-                    "hazard_name": hazard.name,
-                    "mongodb_id": str(hazard.id)
+                    "hazardId": hazard.hazard_id,
+                    "hazardName": hazard.name,
+                    "mongodbId": str(hazard.id)
                 })
-        
+    
+    # ✅ FIX: Handle both _id and id fields
         response_dict = mapping.model_dump()
-        response_dict["id"] = str(response_dict.pop("_id"))
+    
+    # Check if _id exists (from MongoDB)
+        if "_id" in response_dict:
+            response_dict["id"] = str(response_dict.pop("_id"))
+    # If id already exists (from Pydantic alias), convert to string
+        elif "id" in response_dict and not isinstance(response_dict["id"], str):
+            response_dict["id"] = str(response_dict["id"])
+
         response_dict["hazard_details"] = hazard_details
-        
+    
         return HazardMappingResponse(**response_dict)
