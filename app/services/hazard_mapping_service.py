@@ -122,7 +122,7 @@ class HazardMappingService:
         return {"message": "Override deleted successfully"}
     
     # ============================================================================
-    # ✅ NEW METHODS - Comment Management
+    # NEW METHODS - Comment Management
     # ============================================================================
     
     async def add_comment(
