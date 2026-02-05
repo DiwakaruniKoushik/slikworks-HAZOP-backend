@@ -436,3 +436,73 @@ class SemanticMatchingService:
             "matched_hazards": [],
             "new_hazard_suggestions": []
         }
+    
+
+    async def calculate_confidence_for_hazards(
+    self,
+    hazop_study_id: str,
+    function_id: str,
+    guideword_id: str,
+    hazard_ids: List[str]
+    ) -> Dict[str, float]:
+        """
+    Calculate semantic similarity confidence scores for specific hazards
+    against a Function+Guideword combination.
+    
+    Args:
+        hazop_study_id: HAZOP study ID
+        function_id: Function custom ID (e.g., "F001")
+        guideword_id: Guideword custom ID (e.g., "GW001")
+        hazard_ids: List of hazard custom IDs (e.g., ["H001", "H002"])
+    
+    Returns:
+        Dict mapping hazard_id -> confidence_score
+            Example: {"H001": 0.85, "H002": 0.62}
+        """
+        print(f"🧮 Calculating confidence for {len(hazard_ids)} hazards")
+    
+        # Get function and guideword
+        function = await self.function_repo.get_by_function_id(hazop_study_id, function_id)
+        guideword = await self.guideword_repo.get_by_guideword_id(hazop_study_id, guideword_id)
+    
+        if not function or not guideword:
+            print(f"❌ Function or guideword not found!")
+            return {}
+    
+    # Compute combined Function+Guideword embedding
+        combined_embedding = await self.compute_function_guideword_embedding(
+        function.name,
+        guideword.name,
+        function.function_id,
+        guideword.guideword_id
+        )
+    
+    # Calculate confidence for each requested hazard
+        confidence_scores = {}
+    
+        for hazard_id in hazard_ids:
+        # Get hazard from DB
+            hazard = await self.hazard_repo.get_by_hazard_id(hazop_study_id, hazard_id)
+        
+            if not hazard:
+                print(f"⚠️ Hazard {hazard_id} not found, skipping")
+                continue
+        
+            # Get hazard embedding
+            hazard_emb = await self.get_or_compute_embedding(
+                hazard.name,
+                "hazard",
+                hazard.hazard_id
+            )
+        
+            # Compute cosine similarity
+            from sklearn.metrics.pairwise import cosine_similarity
+            similarity = cosine_similarity(
+                combined_embedding.reshape(1, -1),
+                hazard_emb.reshape(1, -1)
+            )[0][0]
+        
+            confidence_scores[hazard_id] = float(similarity)
+            print(f"  ✅ {hazard_id} ({hazard.name}): {similarity:.4f}")
+    
+        return confidence_scores

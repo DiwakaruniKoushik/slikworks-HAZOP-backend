@@ -50,11 +50,13 @@ class CommentBase(BaseModel):
     user_id: str
     user_name: str
     text: str
+    parent_id: Optional[str] = None  # For threaded comments
 
 class CommentInDB(CommentBase):
     """Comment as stored in database"""
     id: str = Field(default_factory=lambda: str(ObjectId()))
     timestamp: datetime = Field(default_factory=datetime.utcnow)
+    edited_at: Optional[datetime] = None
 
 class CommentResponse(CommentBase):
     """Comment response - with camelCase serialization"""
@@ -63,7 +65,9 @@ class CommentResponse(CommentBase):
     user_name: str = Field(..., serialization_alias="userName")
     text: str
     timestamp: datetime
-    
+    parent_id: Optional[str] = Field(None, serialization_alias="parentId")
+    edited_at: Optional[datetime] = Field(None, serialization_alias="editedAt")     
+
     model_config = ConfigDict(
         from_attributes=True,
         populate_by_name=True
@@ -94,6 +98,7 @@ class HazardMappingUpdate(BaseModel):
     hazard_ids: Optional[List[str]] = None
     notes: Optional[str] = None
     status: Optional[Literal["in_progress", "in_review", "completed"]] = None
+    comments: Optional[List[CommentInDB]] = None  # ← ADD THIS LINE
 
 class HazardMappingInDB(HazardMappingBase):
     """Hazard mapping in database"""
@@ -141,3 +146,4 @@ class AddCommentRequest(BaseModel):
     user_id: str
     user_name: str
     text: str
+    parent_id: Optional[str] = None  # For threaded comments    

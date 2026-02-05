@@ -143,7 +143,8 @@ class HazardMappingService:
         comment = CommentInDB(
             user_id=comment_data.user_id,
             user_name=comment_data.user_name,
-            text=comment_data.text
+            text=comment_data.text,
+            parent_id=comment_data.parent_id
         )
         
         # Add comment to mapping

@@ -23,9 +23,14 @@ class HazardMappingRepository:
         mapping_dict["updated_at"] = datetime.utcnow()
         mapping_dict["comments"] = []  # Initialize empty comments
         
+        print(f"💾 Creating mapping with data: {mapping_dict}")
+        print(f"📊 Confidence score in dict: {mapping_dict.get('confidence_score')}")
         result = await self.collection.insert_one(mapping_dict)
         
         created = await self.collection.find_one({"_id": result.inserted_id})
+
+        print(f"✅ Retrieved from DB: {created}")
+        print(f"📊 Confidence in DB doc: {created.get('confidence_score')}")
         return HazardMappingInDB(**created)
     
     async def get_by_id(self, mapping_id: str) -> Optional[HazardMappingInDB]:

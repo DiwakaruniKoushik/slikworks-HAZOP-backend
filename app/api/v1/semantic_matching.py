@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Query, HTTPException
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from typing import Dict
+from typing import Dict, List
 from app.deps import get_db
 from app.services.semantic_matching_service import SemanticMatchingService
 
@@ -150,3 +150,71 @@ async def match_hazards(
             "use_relative_threshold": use_relative_threshold
         }
     }
+
+
+@router.post("/calculate-confidence")
+async def calculate_confidence_for_manual_mapping(
+    hazop_study_id: str = Query(..., description="HAZOP Study ID"),
+    function_id: str = Query(..., description="Function ID (e.g., F001)"),
+    guideword_id: str = Query(..., description="Guideword ID (e.g., GW001)"),
+    hazard_ids: List[str] = Query(..., description="List of hazard IDs"),
+    db: AsyncIOMotorDatabase = Depends(get_db)
+) -> Dict:
+    """
+    Calculate semantic confidence scores for manually selected hazards.
+    Used when users manually add/link hazards to get AI confidence feedback.
+    
+    Returns:
+        {
+            "hazard_confidences": {"H001": 0.85, "H002": 0.62},
+            "average_confidence": 0.735,
+            "max_confidence": 0.85
+        }
+    """
+    print(f"\n🧮 Calculate confidence request")
+    print(f"  study={hazop_study_id}")
+    print(f"  function_id={function_id}")
+    print(f"  guideword_id={guideword_id}")
+    print(f"  hazard_ids={hazard_ids}")
+    
+    service = SemanticMatchingService(db)
+    
+    try:
+        confidence_scores = await service.calculate_confidence_for_hazards(
+            hazop_study_id=hazop_study_id,
+            function_id=function_id,
+            guideword_id=guideword_id,
+            hazard_ids=hazard_ids
+        )
+        
+        if not confidence_scores:
+            return {
+                "hazard_confidences": {},
+                "average_confidence": None,
+                "max_confidence": None,
+                "message": "No confidence scores calculated"
+            }
+        
+        # Calculate statistics
+        scores = list(confidence_scores.values())
+        avg_confidence = sum(scores) / len(scores)
+        max_confidence = max(scores)
+        
+        return {
+            "hazard_confidences": confidence_scores,
+            "average_confidence": round(avg_confidence, 4),
+            "max_confidence": round(max_confidence, 4),
+            "total_hazards": len(confidence_scores)
+        }
+        
+    except Exception as e:
+        print(f"❌ ERROR calculating confidence: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        
+        return {
+            "hazard_confidences": {},
+            "average_confidence": None,
+            "max_confidence": None,
+            "error": str(e)
+        }
