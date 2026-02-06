@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from typing import List, Literal
-from app.deps import get_db
+from app.deps import get_db, verify_supabase_token
 from app.services.hazard_mapping_service import HazardMappingService
 from app.utils.webhook_helper import trigger_hazop_update_webhook
 from app.models.hazard_mapping import (
@@ -29,7 +29,7 @@ async def create_hazard_override(
     await trigger_hazop_update_webhook(
         project_id=mapping.project_id,
         user_email=mapping.created_by,
-        update_type="mapping",
+        update_type="worksheet",
         hazop_id=mapping.hazop_study_id
     )
     
@@ -68,7 +68,8 @@ async def get_all_overrides(
 async def update_hazard_override(
     mapping_id: str,
     update_data: HazardMappingUpdate,
-    db: AsyncIOMotorDatabase = Depends(get_db)
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    current_user: dict = Depends(verify_supabase_token)
 ):
     """Update an existing manual override"""
     service = HazardMappingService(db)
@@ -82,8 +83,8 @@ async def update_hazard_override(
     if project_id:
         await trigger_hazop_update_webhook(
             project_id=project_id,
-            user_email="system",
-            update_type="mapping",
+            user_email=current_user.get("email", "unknown"),
+            update_type="worksheet",
             hazop_id=hazop_study_id
         )
     
@@ -95,7 +96,8 @@ async def delete_hazard_override(
     hazop_study_id: str,
     function_id: str,
     guideword_id: str,
-    db: AsyncIOMotorDatabase = Depends(get_db)
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    current_user: dict = Depends(verify_supabase_token)
 ):
     """Delete manual override for Function+Guideword pair"""
     service = HazardMappingService(db)
@@ -110,8 +112,8 @@ async def delete_hazard_override(
     if project_id:
         await trigger_hazop_update_webhook(
             project_id=project_id,
-            user_email="system",
-            update_type="mapping",
+            user_email=current_user.get("email", "unknown"),
+            update_type="worksheet",
             hazop_id=hazop_study_id
         )
     
@@ -126,7 +128,8 @@ async def delete_hazard_override(
 async def update_mapping_status(
     mapping_id: str,
     status_value: Literal["in_progress", "in_review", "completed"],
-    db: AsyncIOMotorDatabase = Depends(get_db)
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    current_user: dict = Depends(verify_supabase_token)
 ):
     """Update status of a hazard mapping"""
     service = HazardMappingService(db)
@@ -147,8 +150,8 @@ async def update_mapping_status(
     
     await trigger_hazop_update_webhook(
         project_id=project_id,
-        user_email="system",
-        update_type="mapping",
+        user_email=current_user.get("email", "unknown"),
+        update_type="worksheet",
         hazop_id=hazop_study_id
     )
     
@@ -163,7 +166,8 @@ async def update_mapping_status(
 async def add_comment(
     mapping_id: str,
     comment: AddCommentRequest,
-    db: AsyncIOMotorDatabase = Depends(get_db)
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    current_user: dict = Depends(verify_supabase_token)
 ):
     """Add a comment to a hazard mapping"""
     service = HazardMappingService(db)
@@ -183,8 +187,8 @@ async def add_comment(
     
     await trigger_hazop_update_webhook(
         project_id=project_id,
-        user_email=comment.user_id,
-        update_type="mapping",
+        user_email=current_user.get("email", "unknown"),
+        update_type="worksheet",
         hazop_id=hazop_study_id
     )
     
