@@ -42,6 +42,10 @@ class Settings(BaseSettings):
         "SUPABASE_ANON_KEY",
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ0cmZla29iZmxqYnVibGV0b3pqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njc3MjM5OTcsImV4cCI6MjA4MzI5OTk5N30.DNwHFVvNP_RNfhedE8PtZYlrIHA_L4rG9ELby9cwjys"
     )
+    SUPABASE_JWT_SECRET: str = os.getenv(
+    "SUPABASE_JWT_SECRET",
+    "p8AufPuxhyhrFImptlAq/wlW7O9YgA7GqhMV95InOPjqLu2VN3uhXbVaz0ueHZBV6cJay2Tk7VKM7NYX/fQsXQ=="
+)
     
     # ==========================================================================
     # API CONFIGURATION
