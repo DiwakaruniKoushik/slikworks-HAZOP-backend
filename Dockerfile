@@ -26,4 +26,4 @@ COPY . .
 EXPOSE 5003
 
 # Start the application - use shell form to expand $PORT
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-5003}"]
+CMD ["python", "-c", "import os; import uvicorn; uvicorn.run('app.main:app', host='0.0.0.0', port=int(os.getenv('PORT', 5003)))"]
