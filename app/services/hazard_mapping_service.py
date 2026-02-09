@@ -174,6 +174,8 @@ class HazardMappingService:
     
     async def _to_response(self, mapping) -> HazardMappingResponse:
         """Convert DB model to response with full hazard details"""
+        print(f"🔍 _to_response called for mapping {mapping.id}")
+        print(f"   hazard_ids in mapping: {mapping.hazard_ids}")
     # Get full hazard details
         hazard_details = []
         for hazard_id in mapping.hazard_ids:
@@ -187,6 +189,8 @@ class HazardMappingService:
                     "hazardName": hazard.name,
                     "mongodbId": str(hazard.id)
                 })
+            else:
+                print(f"⚠️ Hazard ID '{hazard_id}' not found for mapping {mapping.id}")
     
     # ✅ FIX: Handle both _id and id fields
         response_dict = mapping.model_dump()
