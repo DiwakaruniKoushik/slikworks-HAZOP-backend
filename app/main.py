@@ -20,6 +20,13 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+@app.on_event("startup")
+async def startup_event():
+    """Pre-load EasyOCR model at startup to avoid first-request delay"""
+    print("🚀 Initializing EasyOCR...")
+    get_ocr_reader()  # This will cache the reader globally
+    print("✅ EasyOCR ready")
+
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
@@ -28,6 +35,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
 
 # Include routers
 # Remove the /hazop prefix, let the router handle it
