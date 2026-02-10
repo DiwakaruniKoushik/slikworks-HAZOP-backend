@@ -22,8 +22,5 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # Copy application code
 COPY . .
 
-# Railway sets PORT environment variable
-EXPOSE 5003
-
-# Start the application - use shell form to expand $PORT
-CMD ["python", "-c", "import os; import uvicorn; uvicorn.run('app.main:app', host='0.0.0.0', port=int(os.getenv('PORT', 5003)))"]
+# Use Python startup file
+CMD ["python", "run.py"]
