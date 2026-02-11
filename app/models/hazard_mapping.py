@@ -79,56 +79,59 @@ class AddCommentRequest(BaseModel):
     user_name: str
     text: str
     parent_id: Optional[str] = None
+    
+    
+    
+ # ============================================================================
+# Hazard Metadata Model
 # ============================================================================
-# Hazard Mapping Models
-# ============================================================================
-# Add this new model after the Comment models and before HazardMappingBase
 
-class HazardDetailInDB(BaseModel):
-    """Hazard detail with per-hazard confidence"""
+class HazardMetadata(BaseModel):
+    """Per-hazard metadata including override type and confidence"""
     hazard_id: str  # Custom ID like H001
-    confidence_score: Optional[float] = None
+    override_type: Literal["manual", "semantic", "ai_model"]
+    confidence: Optional[float] = None
+    added_at: datetime = Field(default_factory=datetime.utcnow)
+    added_by: Optional[str] = None
     
     model_config = ConfigDict(
         populate_by_name=True
     )
 
-# Then update HazardMappingBase to use this:
+# ============================================================================
+# Hazard Mapping Models
+# ============================================================================
+
 class HazardMappingBase(BaseModel):
     """Base hazard mapping fields"""
     project_id: str
     hazop_study_id: str
-    function_id: str  # MongoDB _id of function
-    guideword_id: str  # MongoDB _id of guideword
-    hazard_ids: List[str]  # List of hazard custom IDs (H001, H002)
-    hazard_confidences: Optional[Dict[str, float]] = None  # ✅ Add this: {"H001": 0.85, "H002": 0.72}
-    override_type: Literal["manual", "rejected_ai", "ai_model", "semantic"]
+    function_id: str
+    guideword_id: str
+    hazard_ids: List[str]
+    hazard_metadata: Dict[str, HazardMetadata] = Field(default_factory=dict)  # ✅ {"H001": {...}, "H002": {...}}
     notes: Optional[str] = None
     status: Literal["in_progress", "in_review", "completed"] = "in_progress"
-    # Remove confidence_score field - no longer needed at mapping level
 
-# Update HazardMappingCreate
 class HazardMappingCreate(HazardMappingBase):
     """Create hazard mapping"""
     created_by: str
-    hazard_confidences: Optional[Dict[str, float]] = None  # ✅ Add this
+    override_type: Optional[Literal["manual", "semantic", "ai_model"]] = "manual"
+    hazard_confidences: Optional[Dict[str, float]] = None
 
-# Update HazardMappingUpdate
 class HazardMappingUpdate(BaseModel):
     """Update hazard mapping"""
     hazard_ids: Optional[List[str]] = None
-    hazard_confidences: Optional[Dict[str, float]] = None  # ✅ Add this
+    hazard_metadata: Optional[Dict[str, HazardMetadata]] = None
     notes: Optional[str] = None
     status: Optional[Literal["in_progress", "in_review", "completed"]] = None
     comments: Optional[List[CommentInDB]] = None
-    override_type: Optional[Literal["manual", "semantic", "ai_model", "rejected_ai"]] = None
 
-# Update HazardMappingInDB
 class HazardMappingInDB(HazardMappingBase):
     """Hazard mapping in database"""
     id: Optional[PyObjectId] = Field(default=None, alias="_id")
     created_by: str
-    hazard_confidences: Optional[Dict[str, float]] = None  # ✅ Add this
+    hazard_metadata: Dict[str, HazardMetadata] = Field(default_factory=dict)
     comments: List[CommentInDB] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
@@ -139,7 +142,6 @@ class HazardMappingInDB(HazardMappingBase):
         json_encoders={ObjectId: str, PyObjectId: str}
     )
 
-# Update HazardMappingResponse
 class HazardMappingResponse(BaseModel):
     """Hazard mapping response - with camelCase serialization for frontend"""
     id: str
@@ -148,9 +150,8 @@ class HazardMappingResponse(BaseModel):
     function_id: str = Field(..., serialization_alias="functionId")
     guideword_id: str = Field(..., serialization_alias="guidewordId")
     hazard_ids: List[str] = Field(..., serialization_alias="hazardIds")
-    hazard_details: List[dict] = Field(..., serialization_alias="hazardDetails")  # Will include confidence per hazard
-    hazard_confidences: Optional[Dict[str, float]] = Field(None, serialization_alias="hazardConfidences")  # ✅ Add this
-    override_type: str = Field(..., serialization_alias="overrideType")
+    hazard_details: List[dict] = Field(..., serialization_alias="hazardDetails")
+    hazard_metadata: Optional[Dict[str, dict]] = Field(None, serialization_alias="hazardMetadata")
     notes: Optional[str] = None
     status: str
     comments: List[CommentResponse] = Field(default_factory=list)

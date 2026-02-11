@@ -1,7 +1,7 @@
 # app/services/hazard_mapping_service.py
 
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from typing import List, Dict
+from typing import List, Dict, Optional
 from fastapi import HTTPException, status
 from datetime import datetime
 from app.repos.hazard_mapping_repo import HazardMappingRepository
@@ -11,7 +11,8 @@ from app.models.hazard_mapping import (
     HazardMappingUpdate,
     HazardMappingResponse,
     AddCommentRequest,
-    CommentInDB
+    CommentInDB,
+    HazardMetadata  # ✅ Import the new model
 )
 
 
@@ -20,22 +21,124 @@ class HazardMappingService:
         self.mapping_repo = HazardMappingRepository(db)
         self.hazard_repo = HazardRepository(db)
     
-    async def create_override(
+    def _build_hazard_metadata(
         self,
-        mapping_data: HazardMappingCreate
+        hazard_ids: List[str],
+        override_type: str,
+        hazard_confidences: Optional[Dict[str, float]] = None,
+        created_by: Optional[str] = None
+    ) -> Dict[str, HazardMetadata]:
+        """Build hazard_metadata dict from legacy fields"""
+        metadata = {}
+        for hazard_id in hazard_ids:
+            confidence = None
+            if hazard_confidences and hazard_id in hazard_confidences:
+                confidence = hazard_confidences[hazard_id]
+            
+            metadata[hazard_id] = HazardMetadata(
+                hazard_id=hazard_id,
+                override_type=override_type,
+                confidence=confidence,
+                added_by=created_by
+            )
+        
+        return metadata
+    
+    async def create_override(
+    self,
+    mapping_data: HazardMappingCreate
     ) -> HazardMappingResponse:
         """Create a new hazard mapping override"""
         # Validate that all hazard IDs exist
         await self._validate_hazards(
-            mapping_data.hazop_study_id,
-            mapping_data.hazard_ids
+        mapping_data.hazop_study_id,
+        mapping_data.hazard_ids
         )
+    
+    # ✅ Build hazard_metadata if not provided (for backward compatibility)
+        if not mapping_data.hazard_metadata or len(mapping_data.hazard_metadata) == 0:
+        # Check if we have old-style data (override_type, hazard_confidences)
+            override_type = getattr(mapping_data, 'override_type', 'manual')
+            hazard_confidences = getattr(mapping_data, 'hazard_confidences', None)
         
-        # Create mapping
+            mapping_data.hazard_metadata = self._build_hazard_metadata(
+                hazard_ids=mapping_data.hazard_ids,
+                override_type=override_type,
+                hazard_confidences=hazard_confidences,
+                created_by=mapping_data.created_by
+            )
+    
+    # Create mapping
         mapping = await self.mapping_repo.create(mapping_data)
-        
-        # Get full hazard details
+    
         return await self._to_response(mapping)
+
+    async def update_override(
+        self,
+        mapping_id: str,
+        update_data: HazardMappingUpdate
+    ) -> HazardMappingResponse:
+        """Update an existing override"""
+        # Get existing mapping
+        existing = await self.mapping_repo.get_by_id(mapping_id)
+        if not existing:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Override not found"
+            )
+    
+    # Validate hazard IDs if provided
+        if update_data.hazard_ids:
+            await self._validate_hazards(
+                existing.hazop_study_id,
+                update_data.hazard_ids
+            )
+        
+        # ✅ Build/update hazard_metadata for new or updated hazards
+            if not update_data.hazard_metadata:
+                update_data.hazard_metadata = {}
+        
+        # Preserve existing metadata
+            existing_metadata = existing.hazard_metadata or {}
+        
+        # For each hazard in the updated list
+            for hazard_id in update_data.hazard_ids:
+                if hazard_id in existing_metadata:
+                # Keep existing metadata
+                    update_data.hazard_metadata[hazard_id] = existing_metadata[hazard_id]
+                else:
+                # New hazard being added - create metadata
+                    confidence = None
+                    if update_data.hazard_confidences and hazard_id in update_data.hazard_confidences:
+                        confidence = update_data.hazard_confidences[hazard_id]
+                
+                # Use override_type from update_data if provided, otherwise default to "manual"
+                    override_type = update_data.override_type or "manual"
+                
+                    update_data.hazard_metadata[hazard_id] = HazardMetadata(
+                        hazard_id=hazard_id,
+                        override_type=override_type,
+                        confidence=confidence
+                )
+        
+        # Remove metadata for hazards that are no longer in the mapping
+            update_data.hazard_metadata = {
+                h_id: meta for h_id, meta in update_data.hazard_metadata.items()
+                if h_id in update_data.hazard_ids
+            }
+    
+    # Update
+        updated = await self.mapping_repo.update(mapping_id, update_data)
+    
+        if not updated:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Override not found"
+            )
+    
+        return await self._to_response(updated)
+
+
     
     async def get_override(
         self,
@@ -176,9 +279,9 @@ class HazardMappingService:
         """Convert DB model to response with full hazard details"""
         print(f"🔍 _to_response called for mapping {mapping.id}")
         print(f"   hazard_ids in mapping: {mapping.hazard_ids}")
-        print(f"   hazard_confidences: {getattr(mapping, 'hazard_confidences', None)}")
+        print(f"   hazard_metadata: {getattr(mapping, 'hazard_metadata', None)}")
     
-        # Get full hazard details with per-hazard confidence
+        # Get full hazard details with per-hazard metadata
         hazard_details = []
         for hazard_id in mapping.hazard_ids:
             hazard = await self.hazard_repo.get_by_hazard_id(
@@ -192,18 +295,24 @@ class HazardMappingService:
                     "mongodbId": str(hazard.id)
                 }
             
-            # ✅ Add per-hazard confidence if available
-                if hasattr(mapping, 'hazard_confidences') and mapping.hazard_confidences and hazard_id in mapping.hazard_confidences:
-                    detail["confidence"] = mapping.hazard_confidences[hazard_id]
-                    print(f"   ✅ Added confidence for {hazard_id}: {detail['confidence']}")
+                # ✅ Add per-hazard metadata (override_type and confidence)
+                if hasattr(mapping, 'hazard_metadata') and mapping.hazard_metadata:
+                    if hazard_id in mapping.hazard_metadata:
+                        metadata = mapping.hazard_metadata[hazard_id]
+                        detail["overrideType"] = metadata.override_type
+                        if metadata.confidence is not None:
+                            detail["confidence"] = metadata.confidence
+                        print(f"   ✅ Added metadata for {hazard_id}: type={metadata.override_type}, confidence={metadata.confidence}")
+                    else:
+                        print(f"   ⚠️ No metadata for {hazard_id}")
                 else:
-                    print(f"   ⚠️ No confidence for {hazard_id}")
+                    print(f"   ⚠️ No hazard_metadata in mapping")
                 
                 hazard_details.append(detail)
             else:
                 print(f"⚠️ Hazard ID '{hazard_id}' not found for mapping {mapping.id}")
     
-    # Handle both _id and id fields
+        # Handle both _id and id fields
         response_dict = mapping.model_dump()
     
         if "_id" in response_dict:
