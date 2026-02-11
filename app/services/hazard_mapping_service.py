@@ -176,7 +176,9 @@ class HazardMappingService:
         """Convert DB model to response with full hazard details"""
         print(f"🔍 _to_response called for mapping {mapping.id}")
         print(f"   hazard_ids in mapping: {mapping.hazard_ids}")
-    # Get full hazard details
+        print(f"   hazard_confidences: {getattr(mapping, 'hazard_confidences', None)}")
+    
+        # Get full hazard details with per-hazard confidence
         hazard_details = []
         for hazard_id in mapping.hazard_ids:
             hazard = await self.hazard_repo.get_by_hazard_id(
@@ -184,24 +186,33 @@ class HazardMappingService:
                 hazard_id
             )
             if hazard:
-                hazard_details.append({
+                detail = {
                     "hazardId": hazard.hazard_id,
                     "hazardName": hazard.name,
                     "mongodbId": str(hazard.id)
-                })
+                }
+            
+            # ✅ Add per-hazard confidence if available
+                if hasattr(mapping, 'hazard_confidences') and mapping.hazard_confidences and hazard_id in mapping.hazard_confidences:
+                    detail["confidence"] = mapping.hazard_confidences[hazard_id]
+                    print(f"   ✅ Added confidence for {hazard_id}: {detail['confidence']}")
+                else:
+                    print(f"   ⚠️ No confidence for {hazard_id}")
+                
+                hazard_details.append(detail)
             else:
                 print(f"⚠️ Hazard ID '{hazard_id}' not found for mapping {mapping.id}")
     
-    # ✅ FIX: Handle both _id and id fields
+    # Handle both _id and id fields
         response_dict = mapping.model_dump()
     
-    # Check if _id exists (from MongoDB)
         if "_id" in response_dict:
             response_dict["id"] = str(response_dict.pop("_id"))
-    # If id already exists (from Pydantic alias), convert to string
         elif "id" in response_dict and not isinstance(response_dict["id"], str):
             response_dict["id"] = str(response_dict["id"])
 
         response_dict["hazard_details"] = hazard_details
+    
+        print(f"📦 Final response hazard_details: {hazard_details}")
     
         return HazardMappingResponse(**response_dict)

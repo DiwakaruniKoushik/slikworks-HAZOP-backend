@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel, Field, ConfigDict
 from pydantic_core import core_schema
-from typing import Optional, List, Literal, Any
+from typing import Optional, List, Literal, Any, Dict
 from datetime import datetime
 from bson import ObjectId
 
@@ -73,10 +73,27 @@ class CommentResponse(CommentBase):
         populate_by_name=True
     )
 
+class AddCommentRequest(BaseModel):
+    """Request to add a comment to a mapping"""
+    user_id: str
+    user_name: str
+    text: str
+    parent_id: Optional[str] = None
 # ============================================================================
 # Hazard Mapping Models
 # ============================================================================
+# Add this new model after the Comment models and before HazardMappingBase
 
+class HazardDetailInDB(BaseModel):
+    """Hazard detail with per-hazard confidence"""
+    hazard_id: str  # Custom ID like H001
+    confidence_score: Optional[float] = None
+    
+    model_config = ConfigDict(
+        populate_by_name=True
+    )
+
+# Then update HazardMappingBase to use this:
 class HazardMappingBase(BaseModel):
     """Base hazard mapping fields"""
     project_id: str
@@ -84,26 +101,34 @@ class HazardMappingBase(BaseModel):
     function_id: str  # MongoDB _id of function
     guideword_id: str  # MongoDB _id of guideword
     hazard_ids: List[str]  # List of hazard custom IDs (H001, H002)
+    hazard_confidences: Optional[Dict[str, float]] = None  # ✅ Add this: {"H001": 0.85, "H002": 0.72}
     override_type: Literal["manual", "rejected_ai", "ai_model", "semantic"]
     notes: Optional[str] = None
     status: Literal["in_progress", "in_review", "completed"] = "in_progress"
-    confidence_score: Optional[float] = None
+    # Remove confidence_score field - no longer needed at mapping level
 
+# Update HazardMappingCreate
 class HazardMappingCreate(HazardMappingBase):
     """Create hazard mapping"""
     created_by: str
+    hazard_confidences: Optional[Dict[str, float]] = None  # ✅ Add this
 
+# Update HazardMappingUpdate
 class HazardMappingUpdate(BaseModel):
     """Update hazard mapping"""
     hazard_ids: Optional[List[str]] = None
+    hazard_confidences: Optional[Dict[str, float]] = None  # ✅ Add this
     notes: Optional[str] = None
     status: Optional[Literal["in_progress", "in_review", "completed"]] = None
-    comments: Optional[List[CommentInDB]] = None  # ← ADD THIS LINE
+    comments: Optional[List[CommentInDB]] = None
+    override_type: Optional[Literal["manual", "semantic", "ai_model", "rejected_ai"]] = None
 
+# Update HazardMappingInDB
 class HazardMappingInDB(HazardMappingBase):
     """Hazard mapping in database"""
     id: Optional[PyObjectId] = Field(default=None, alias="_id")
     created_by: str
+    hazard_confidences: Optional[Dict[str, float]] = None  # ✅ Add this
     comments: List[CommentInDB] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
@@ -114,6 +139,7 @@ class HazardMappingInDB(HazardMappingBase):
         json_encoders={ObjectId: str, PyObjectId: str}
     )
 
+# Update HazardMappingResponse
 class HazardMappingResponse(BaseModel):
     """Hazard mapping response - with camelCase serialization for frontend"""
     id: str
@@ -122,11 +148,11 @@ class HazardMappingResponse(BaseModel):
     function_id: str = Field(..., serialization_alias="functionId")
     guideword_id: str = Field(..., serialization_alias="guidewordId")
     hazard_ids: List[str] = Field(..., serialization_alias="hazardIds")
-    hazard_details: List[dict] = Field(..., serialization_alias="hazardDetails")
+    hazard_details: List[dict] = Field(..., serialization_alias="hazardDetails")  # Will include confidence per hazard
+    hazard_confidences: Optional[Dict[str, float]] = Field(None, serialization_alias="hazardConfidences")  # ✅ Add this
     override_type: str = Field(..., serialization_alias="overrideType")
     notes: Optional[str] = None
     status: str
-    confidence_score: Optional[float] = Field(None, serialization_alias="confidenceScore")
     comments: List[CommentResponse] = Field(default_factory=list)
     created_by: str = Field(..., serialization_alias="createdBy")
     created_at: datetime = Field(..., serialization_alias="createdAt")
@@ -136,14 +162,3 @@ class HazardMappingResponse(BaseModel):
         from_attributes=True,
         populate_by_name=True
     )
-
-# ============================================================================
-# Comment-specific Request Models
-# ============================================================================
-
-class AddCommentRequest(BaseModel):
-    """Request to add a comment to a mapping"""
-    user_id: str
-    user_name: str
-    text: str
-    parent_id: Optional[str] = None  # For threaded comments    
