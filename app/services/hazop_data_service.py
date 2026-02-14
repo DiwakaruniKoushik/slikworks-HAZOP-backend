@@ -5,10 +5,12 @@ HAZOP Data Service Layer
 Business logic for Functions, Guidewords, and Hazards
 """
 
+from app.utils.webhook_helper import trigger_hazop_update_webhook
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from typing import List
 from fastapi import HTTPException, status
 from app.repos.hazop_data_repo import FunctionRepository, GuidewordRepository, HazardRepository
+from app.repos.hazard_mapping_repo import HazardMappingRepository
 from app.models.hazop_data import (
     FunctionCreate, FunctionUpdate, FunctionResponse,
     GuidewordCreate, GuidewordUpdate, GuidewordResponse,
@@ -21,6 +23,7 @@ class HazopDataService:
         self.function_repo = FunctionRepository(db)
         self.guideword_repo = GuidewordRepository(db)
         self.hazard_repo = HazardRepository(db)
+        self.hazard_mapping_repo = HazardMappingRepository(db)
 
     # ==================== Function Methods ====================
     
@@ -147,10 +150,40 @@ class HazopDataService:
         return [self._hazard_to_response(h) for h in hazards]
 
     async def update_hazard(self, hazard_id: str, update_data: HazardUpdate) -> HazardResponse:
-        """Update a hazard"""
+        """Update a hazard and cascade changes to mappings if hazard_id changes"""
+    
+        # Step 1: Get the existing hazard to check if hazard_id is changing
+        existing_hazard = await self.hazard_repo.get_by_id(hazard_id)
+        if not existing_hazard:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hazard not found")
+    
+        old_hazard_id = existing_hazard.hazard_id
+        new_hazard_id = update_data.hazard_id
+    
+    # Step 2: Check if hazard_id is being changed
+        is_hazard_id_changing = new_hazard_id is not None and new_hazard_id != old_hazard_id
+    
+    # Step 3: Update the hazard in the hazards collection
         hazard = await self.hazard_repo.update(hazard_id, update_data)
         if not hazard:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hazard not found")
+    
+    # Step 4: If hazard_id changed, cascade the update to all mappings
+        if is_hazard_id_changing:
+            try:
+                updated_count = await self.hazard_mapping_repo.update_hazard_references(
+                    hazop_study_id=existing_hazard.hazop_study_id,
+                    old_hazard_id=old_hazard_id,
+                    new_hazard_id=new_hazard_id
+                )
+                print(f"✅ Updated {updated_count} mappings: {old_hazard_id} → {new_hazard_id}")
+                
+            except Exception as e:
+                # Log the error but don't fail the entire operation
+                # The hazard is already updated, so we don't want to rollback
+                print(f"⚠️ Error updating mappings: {e}")
+            # You might want to use proper logging here instead of print
+    
         return self._hazard_to_response(hazard)
 
     async def delete_hazard(self, hazard_id: str) -> dict:

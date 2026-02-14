@@ -118,3 +118,61 @@ class HazardMappingRepository:
         )
         
         return HazardMappingInDB(**result) if result else None
+    
+    
+    # Update all the references when a hazard id is changed 
+    
+    async def update_hazard_references(
+    self,
+    hazop_study_id: str,
+    old_hazard_id: str,
+    new_hazard_id: str
+) -> int:
+        """
+    Update all references to a hazard_id across all mappings in a study.
+    Returns the number of mappings updated.
+        """
+    # Find all mappings that reference the old hazard_id
+        mappings = await self.collection.find({
+        "hazop_study_id": hazop_study_id,
+        "hazard_ids": old_hazard_id
+        }).to_list(length=None)
+    
+        updated_count = 0
+    
+        for mapping in mappings:
+        # Update hazard_ids array
+            hazard_ids = mapping.get("hazard_ids", [])
+            updated_hazard_ids = [
+            new_hazard_id if hid == old_hazard_id else hid 
+            for hid in hazard_ids
+            ]
+        
+        # Update hazard_metadata dictionary keys and values
+            hazard_metadata = mapping.get("hazard_metadata", {})
+            updated_metadata = {}
+        
+            for key, value in hazard_metadata.items():
+            # Update the key if it matches old_hazard_id
+                new_key = new_hazard_id if key == old_hazard_id else key
+            
+            # Update the hazard_id inside the metadata object
+                if isinstance(value, dict) and value.get("hazard_id") == old_hazard_id:
+                    value["hazard_id"] = new_hazard_id
+            
+                updated_metadata[new_key] = value
+        
+        # Perform the update
+            await self.collection.update_one(
+            {"_id": mapping["_id"]},
+            {
+                "$set": {
+                    "hazard_ids": updated_hazard_ids,
+                    "hazard_metadata": updated_metadata,
+                    "updated_at": datetime.utcnow()
+                }
+            }
+            )
+            updated_count += 1
+    
+        return updated_count

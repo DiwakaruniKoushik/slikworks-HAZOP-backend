@@ -111,6 +111,8 @@ class HazardMappingBase(BaseModel):
     hazard_ids: List[str]
     hazard_metadata: Dict[str, HazardMetadata] = Field(default_factory=dict)  # ✅ {"H001": {...}, "H002": {...}}
     notes: Optional[str] = None
+    description: Optional[str] = None
+    malfunction: Optional[str] = None
     status: Literal["in_progress", "in_review", "completed"] = "in_progress"
 
 class HazardMappingCreate(HazardMappingBase):
@@ -124,6 +126,8 @@ class HazardMappingUpdate(BaseModel):
     hazard_ids: Optional[List[str]] = None
     hazard_metadata: Optional[Dict[str, HazardMetadata]] = None
     notes: Optional[str] = None
+    description: Optional[str] = None
+    malfunction: Optional[str] = None   
     status: Optional[Literal["in_progress", "in_review", "completed"]] = None
     comments: Optional[List[CommentInDB]] = None
 
@@ -153,6 +157,8 @@ class HazardMappingResponse(BaseModel):
     hazard_details: List[dict] = Field(..., serialization_alias="hazardDetails")
     hazard_metadata: Optional[Dict[str, dict]] = Field(None, serialization_alias="hazardMetadata")
     notes: Optional[str] = None
+    description: Optional[str] = None
+    malfunction: Optional[str] = None
     status: str
     comments: List[CommentResponse] = Field(default_factory=list)
     created_by: str = Field(..., serialization_alias="createdBy")

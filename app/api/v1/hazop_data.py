@@ -613,7 +613,10 @@ async def update_hazard(
     hazard = await service.hazard_repo.get_by_id(hazard_id)
     project_id = hazard.project_id if hazard else None
     hazop_study_id = hazard.hazop_study_id if hazard else None
-    
+    is_hazard_id_changing = (
+        update_data.hazard_id is not None and 
+        update_data.hazard_id != hazard.hazard_id
+    )
     result = await service.update_hazard(hazard_id, update_data)
     
     if project_id:
@@ -623,6 +626,13 @@ async def update_hazard(
             update_type="data_setup",
             hazop_id=hazop_study_id
         )
+        if is_hazard_id_changing:
+            await trigger_hazop_update_webhook(
+            project_id=project_id,
+            user_email="system",
+            update_type="worksheet",
+            hazop_id=hazop_study_id
+            )
     
     return result
 
@@ -646,6 +656,13 @@ async def delete_hazard(
             project_id=project_id,
             user_email="system",
             update_type="data_setup",
+            hazop_id=hazop_study_id
+        )
+        
+        await trigger_hazop_update_webhook(
+            project_id=project_id,
+            user_email="system",
+            update_type="worksheet",
             hazop_id=hazop_study_id
         )
     
