@@ -160,34 +160,45 @@ class SemanticMatchingService:
             return []
     
         # Compute similarity with each hazard
-        all_matches = []
+        #all_matches = []
+        # Pre-compute ALL hazard embeddings at once
+        hazard_embeddings = []
+        hazard_info = []
+        
         for hazard in hazards:
         # Get hazard embedding
             hazard_emb = await self.get_or_compute_embedding(
                 hazard.name,
                 "hazard",
             hazard.hazard_id
-        )
-        
-        # Compute cosine similarity
-            similarity = cosine_similarity(
-            combined_embedding.reshape(1, -1),
-            hazard_emb.reshape(1, -1)
-            )[0][0]
-        
-            print(f"  - {hazard.name}: {similarity:.4f} (threshold: {absolute_threshold})")
-        
-            # ✅ CRITICAL: Only include if above absolute threshold
-            if similarity >= absolute_threshold:
-                print(f"    ✅ ADDED to matches (score {similarity:.4f} >= {absolute_threshold})")
-                all_matches.append({
-                    "hazard_id": hazard.hazard_id,
+            )
+            hazard_embeddings.append(hazard_emb)
+            hazard_info.append({
+                "hazard_id": hazard.hazard_id,
                 "hazard_name": hazard.name,
-                "similarity_score": float(similarity),
                 "mongodb_id": str(hazard.id)
-                })
+            })
+        
+        # Stack all embeddings into a matrix
+        hazard_embeddings_matrix = np.vstack(hazard_embeddings)
+        # Compute cosine similarity
+        similarities = cosine_similarity(
+            combined_embedding.reshape(1, -1),
+            hazard_embeddings_matrix
+        )[0] # Returns array of all similarities
+        
+        print(f"🚀 Vectorized calculation complete for {len(hazards)} hazards")
+        
+        all_matches = []
+            # ✅ CRITICAL: Only include if above absolute threshold
+        for i, similarity in enumerate(similarities):
+            if similarity >= absolute_threshold:
+                match = hazard_info[i].copy()
+                match["similarity_score"] = float(similarity)
+                all_matches.append(match)
+                print(f"  ✅ {match['hazard_id']}: {similarity:.4f}")
             else:
-                print(f"    ❌ SKIPPED (score {similarity:.4f} < {absolute_threshold})")
+                print(f"  ❌ {hazard_info[i]['hazard_id']}: {similarity:.4f} (below threshold)")
     
     # Sort by similarity score (highest first)
         all_matches.sort(key=lambda x: x["similarity_score"], reverse=True)
@@ -478,31 +489,40 @@ class SemanticMatchingService:
         )
     
     # Calculate confidence for each requested hazard
-        confidence_scores = {}
-    
+        # ✅ OPTIMIZED: Batch fetch and vectorized calculation
+        hazard_embeddings = []
+        valid_hazard_ids = []
+
         for hazard_id in hazard_ids:
-        # Get hazard from DB
             hazard = await self.hazard_repo.get_by_hazard_id(hazop_study_id, hazard_id)
-        
+    
             if not hazard:
                 print(f"⚠️ Hazard {hazard_id} not found, skipping")
                 continue
-        
-            # Get hazard embedding
-            hazard_emb = await self.get_or_compute_embedding(
-                hazard.name,
-                "hazard",
-                hazard.hazard_id
-            )
-        
-            # Compute cosine similarity
-            from sklearn.metrics.pairwise import cosine_similarity
-            similarity = cosine_similarity(
-                combined_embedding.reshape(1, -1),
-                hazard_emb.reshape(1, -1)
-            )[0][0]
-        
-            confidence_scores[hazard_id] = float(similarity)
-            print(f"  ✅ {hazard_id} ({hazard.name}): {similarity:.4f}")
     
+            hazard_emb = await self.get_or_compute_embedding(
+            hazard.name,
+            "hazard",
+            hazard.hazard_id
+            )
+    
+            hazard_embeddings.append(hazard_emb)
+            valid_hazard_ids.append(hazard_id)
+
+        if not hazard_embeddings:
+            return {}
+
+# ✅ VECTORIZED: Calculate all similarities at once
+        hazard_embeddings_matrix = np.vstack(hazard_embeddings)
+        similarities = cosine_similarity(
+        combined_embedding.reshape(1, -1),
+        hazard_embeddings_matrix
+        )[0]
+
+# Build confidence scores dict
+        confidence_scores = {}
+        for hazard_id, similarity in zip(valid_hazard_ids, similarities):
+            confidence_scores[hazard_id] = float(similarity)
+            print(f"  ✅ {hazard_id}: {similarity:.4f}")
+
         return confidence_scores
