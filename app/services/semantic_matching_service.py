@@ -34,6 +34,13 @@ class SemanticMatchingService:
         
         # Cache for embeddings
         self.embeddings_cache = {}
+        
+    def set_db(self, db: AsyncIOMotorDatabase):
+        """Update database connection for existing service instance"""
+        self.db = db
+        self.function_repo = FunctionRepository(db)
+        self.guideword_repo = GuidewordRepository(db)
+        self.hazard_repo = HazardRepository(db)
     
     async def get_or_compute_embedding(
         self,

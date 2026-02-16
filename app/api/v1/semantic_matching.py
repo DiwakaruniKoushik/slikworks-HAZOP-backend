@@ -3,6 +3,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from typing import Dict, List
 from app.deps import get_db
 from app.services.semantic_matching_service import SemanticMatchingService
+from app.services.semantic_matching_singleton import get_semantic_service
 
 router = APIRouter()
 
@@ -27,7 +28,7 @@ async def match_hazards_with_override(
     print(f"  guideword_id={guideword_id}")
     print(f"  threshold={absolute_threshold}")
     
-    service = SemanticMatchingService(db)
+    service = await get_semantic_service(db)
     
     try:
         result = await service.match_hazards_with_override_check(
@@ -93,7 +94,7 @@ async def precompute_embeddings(
     """Pre-compute embeddings for all Functions, Guidewords, and Hazards"""
     print(f"\n🧠 Precompute request for study: {hazop_study_id}")
     
-    service = SemanticMatchingService(db)
+    service = await get_semantic_service(db)
     
     try:
         await service.batch_compute_embeddings(hazop_study_id)
@@ -125,7 +126,7 @@ async def match_hazards(
     db: AsyncIOMotorDatabase = Depends(get_db)
 ) -> Dict:
     """Find hazards that semantically match a Function + Guideword combination"""
-    service = SemanticMatchingService(db)
+    service = await get_semantic_service(db)
     
     matches = await service.find_matching_hazards(
         hazop_study_id=hazop_study_id,
@@ -177,7 +178,7 @@ async def calculate_confidence_for_manual_mapping(
     print(f"  guideword_id={guideword_id}")
     print(f"  hazard_ids={hazard_ids}")
     
-    service = SemanticMatchingService(db)
+    service = await get_semantic_service(db)
     
     try:
         confidence_scores = await service.calculate_confidence_for_hazards(
