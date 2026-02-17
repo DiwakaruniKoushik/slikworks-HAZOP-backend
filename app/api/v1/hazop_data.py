@@ -21,6 +21,8 @@ from app.models.hazop_data import (
     BulkUploadResponse
 )
 from app.utils.webhook_helper import trigger_hazop_update_webhook
+from app.utils.webhook_helper import trigger_hazop_update_webhook
+from app.services.semantic_matching_singleton import get_semantic_service  # ✅ Add this
 
 router = APIRouter()
 
@@ -215,8 +217,20 @@ async def update_function(
     function = await service.function_repo.get_by_id(function_id)
     project_id = function.project_id if function else None
     hazop_study_id = function.hazop_study_id if function else None
+    old_function_id = function.function_id if function else None  # ✅ Store old ID
     
     result = await service.update_function(function_id, update_data)
+    
+    # ✅ Clear cached embeddings for this function
+    try:
+        semantic_service = await get_semantic_service(db)
+        if old_function_id:
+            semantic_service.clear_cache_for_entity("function", old_function_id)
+        if update_data.function_id and update_data.function_id != old_function_id:
+            semantic_service.clear_cache_for_entity("function", update_data.function_id)
+        print(f"🗑️ Cleared embedding cache for function: {old_function_id}")
+    except Exception as e:
+        print(f"⚠️ Failed to clear embedding cache: {e}")
     
     if project_id:
         await trigger_hazop_update_webhook(
@@ -242,6 +256,14 @@ async def delete_function(
     hazop_study_id = function.hazop_study_id if function else None
     
     result = await service.delete_function(function_id)
+    
+    if function:  # Only if function existed
+        try:
+            semantic_service = await get_semantic_service(db)
+            semantic_service.clear_cache_for_entity("function", function.function_id)
+            print(f"🗑️ Cleared embedding cache for deleted function: {function.function_id}")
+        except Exception as e:
+            print(f"⚠️ Failed to clear embedding cache: {e}")
     
     if project_id:
         await trigger_hazop_update_webhook(
@@ -414,8 +436,20 @@ async def update_guideword(
     guideword = await service.guideword_repo.get_by_id(guideword_id)
     project_id = guideword.project_id if guideword else None
     hazop_study_id = guideword.hazop_study_id if guideword else None
+    old_guideword_id = guideword.guideword_id if guideword else None  # ✅ Add
     
     result = await service.update_guideword(guideword_id, update_data)
+    
+    # ✅ ADD THIS: Clear cached embeddings
+    try:
+        semantic_service = await get_semantic_service(db)
+        if old_guideword_id:
+            semantic_service.clear_cache_for_entity("guideword", old_guideword_id)
+        if update_data.guideword_id and update_data.guideword_id != old_guideword_id:
+            semantic_service.clear_cache_for_entity("guideword", update_data.guideword_id)
+        print(f"🗑️ Cleared embedding cache for guideword: {old_guideword_id}")
+    except Exception as e:
+        print(f"⚠️ Failed to clear embedding cache: {e}")
     
     if project_id:
         await trigger_hazop_update_webhook(
@@ -441,6 +475,15 @@ async def delete_guideword(
     hazop_study_id = guideword.hazop_study_id if guideword else None
     
     result = await service.delete_guideword(guideword_id)
+    
+    if guideword:
+        try:
+            semantic_service = await get_semantic_service(db)
+            semantic_service.clear_cache_for_entity("guideword", guideword.guideword_id)
+            print(f"🗑️ Cleared embedding cache for deleted guideword: {guideword.guideword_id}")
+        except Exception as e:
+            print(f"⚠️ Failed to clear embedding cache: {e}")
+    
     
     if project_id:
         await trigger_hazop_update_webhook(
@@ -613,11 +656,24 @@ async def update_hazard(
     hazard = await service.hazard_repo.get_by_id(hazard_id)
     project_id = hazard.project_id if hazard else None
     hazop_study_id = hazard.hazop_study_id if hazard else None
+    old_hazard_id = hazard.hazard_id if hazard else None  # ✅ Add
     is_hazard_id_changing = (
         update_data.hazard_id is not None and 
         update_data.hazard_id != hazard.hazard_id
     )
+    
     result = await service.update_hazard(hazard_id, update_data)
+    
+    # ✅ ADD THIS: Clear cached embeddings
+    try:
+        semantic_service = await get_semantic_service(db)
+        if old_hazard_id:
+            semantic_service.clear_cache_for_entity("hazard", old_hazard_id)
+        if update_data.hazard_id and update_data.hazard_id != old_hazard_id:
+            semantic_service.clear_cache_for_entity("hazard", update_data.hazard_id)
+        print(f"🗑️ Cleared embedding cache for hazard: {old_hazard_id}")
+    except Exception as e:
+        print(f"⚠️ Failed to clear embedding cache: {e}")
     
     if project_id:
         await trigger_hazop_update_webhook(
@@ -628,10 +684,10 @@ async def update_hazard(
         )
         if is_hazard_id_changing:
             await trigger_hazop_update_webhook(
-            project_id=project_id,
-            user_email="system",
-            update_type="worksheet",
-            hazop_id=hazop_study_id
+                project_id=project_id,
+                user_email="system",
+                update_type="worksheet",
+                hazop_id=hazop_study_id
             )
     
     return result
@@ -650,6 +706,14 @@ async def delete_hazard(
     hazop_study_id = hazard.hazop_study_id if hazard else None
     
     result = await service.delete_hazard(hazard_id)
+    
+    if hazard:
+        try:
+            semantic_service = await get_semantic_service(db)
+            semantic_service.clear_cache_for_entity("hazard", hazard.hazard_id)
+            print(f"🗑️ Cleared embedding cache for deleted hazard: {hazard.hazard_id}")
+        except Exception as e:
+            print(f"⚠️ Failed to clear embedding cache: {e}")
     
     if project_id:
         await trigger_hazop_update_webhook(

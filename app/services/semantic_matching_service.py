@@ -533,3 +533,18 @@ class SemanticMatchingService:
             print(f"  ✅ {hazard_id}: {similarity:.4f}")
 
         return confidence_scores
+    
+    
+    
+    def clear_cache_for_entity(self, entity_type: str, entity_id: str):
+        """Clear cached embedding for a specific entity"""
+        cache_key = f"{entity_type}:{entity_id}"
+        if cache_key in self.embeddings_cache:
+            del self.embeddings_cache[cache_key]
+            print(f"🗑️ Cleared cache for {cache_key}")
+
+    def clear_all_cache(self):
+        """Clear entire embeddings cache"""
+        count = len(self.embeddings_cache)
+        self.embeddings_cache = {}
+        print(f"🗑️ Cleared {count} cached embeddings")
