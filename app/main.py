@@ -53,3 +53,8 @@ async def root():
 @app.get("/health")
 async def health_check():
     return {"status": "healthy", "service": "hazop"}
+
+@app.get("/debug/tesseract")
+async def debug_tesseract():
+    import pytesseract
+    return {"version": pytesseract.get_tesseract_version()}
