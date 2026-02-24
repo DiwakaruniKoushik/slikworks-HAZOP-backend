@@ -159,7 +159,11 @@ class ImageProcessor:
     """Process images using OCR to extract HAZOP data"""
 
     def __init__(self):
-        pass
+        from app.config import settings
+        import pytesseract
+        tesseract_path = settings.get_tesseract_path()
+        if tesseract_path:
+            pytesseract.pytesseract.tesseract_cmd = tesseract_path
 
     async def process_image(
         self,
