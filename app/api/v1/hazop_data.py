@@ -690,25 +690,31 @@ async def delete_hazard(
 
 @router.get("/inbuilt-hazards")
 async def get_inbuilt_hazards():
-    """
-    Returns the static list of inbuilt hazards from the JSON file.
-    Frontend uses this to offer inbuilt hazards during mapping generation.
-    No auth required — this is read-only static data.
-    """
-    try: 
-        file_path = Path(__file__).parent.parent.parent / "data" / "inbuilt_hazards.json"
-        print(f"🔍 Looking for inbuilt hazards at: {file_path.resolve()}")
-        with open( file_path, "r") as f:
-            hazards = json.load(f)
-            
-        return {"hazards": hazards, "count": len(hazards)}
-    except FileNotFoundError: 
+    # Walk up from this file until we find the 'data' directory.
+    # This works on both localhost and Railway regardless of how deep
+    # the project is nested in the filesystem.
+    current = Path(__file__).resolve().parent
+    file_path = None
+
+    for _ in range(10):  # max 10 levels up — safety limit
+        candidate = current / "data" / "inbuilt_hazards.json"
+        if candidate.exists():
+            file_path = candidate
+            break
+        current = current.parent
+
+    if not file_path:
         raise HTTPException(
-            status_code = status.HTTP_404_NOT_FOUND,
-            detail = "Inbuilt hazards file not found"
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"inbuilt_hazards.json not found in any parent directory of {Path(__file__).resolve()}"
         )
+
+    try:
+        with open(file_path, "r") as f:
+            hazards = json.load(f)
+        return {"hazards": hazards, "count": len(hazards)}
     except Exception as e:
         raise HTTPException(
-            status_code= status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail= f"Failed to load inbuilt hazards: {str(e)}"
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to load inbuilt hazards: {str(e)}"
         )
