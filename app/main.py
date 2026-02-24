@@ -1,16 +1,14 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
-from app.api.v1 import hazop, architecture, hazop_data, semantic_matching, hazard_mapping  # Add hazard_mapping
+from app.api.v1 import hazop, architecture, hazop_data, semantic_matching, hazard_mapping
 from app.config import settings
 from app.db import connect_to_mongo, close_mongo_connection
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup
     await connect_to_mongo()
     yield
-    # Shutdown
     await close_mongo_connection()
 
 app = FastAPI(
@@ -20,14 +18,6 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-@app.on_event("startup")
-async def startup_event():
-    """Pre-load EasyOCR model at startup to avoid first-request delay"""
-    print("🚀 Initializing EasyOCR...")
-    get_ocr_reader()  # This will cache the reader globally
-    print("✅ EasyOCR ready")
-
-# CORS middleware
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
@@ -36,10 +26,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
-
-# Include routers
-# Remove the /hazop prefix, let the router handle it
 app.include_router(hazop.router, prefix="/api/v1", tags=["hazop"])
 app.include_router(architecture.router, prefix="/api/v1/architecture", tags=["architecture"])
 app.include_router(hazop_data.router, prefix="/api/v1/hazop-data", tags=["hazop-data"])
@@ -56,5 +42,14 @@ async def health_check():
 
 @app.get("/debug/tesseract")
 async def debug_tesseract():
+    import os
     import pytesseract
-    return {"version": pytesseract.get_tesseract_version()}
+    paths_checked = {
+        path: os.path.exists(path) 
+        for path in ["/usr/bin/tesseract", "/usr/local/bin/tesseract", "/app/.venv/bin/tesseract"]
+    }
+    try:
+        version = str(pytesseract.get_tesseract_version())
+    except Exception as e:
+        version = f"Error: {str(e)}"
+    return {"version": version, "paths": paths_checked}
