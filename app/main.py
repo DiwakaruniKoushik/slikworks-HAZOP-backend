@@ -7,13 +7,16 @@ from app.db import connect_to_mongo, close_mongo_connection
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Install tesseract if not present
     import subprocess
     import shutil
     if not shutil.which("tesseract"):
         print("🔧 Installing tesseract...")
-        subprocess.run(["apt-get", "install", "-y", "-q", "tesseract-ocr", "tesseract-ocr-eng"], check=True)
-        print("✅ Tesseract installed")
+        try:
+            subprocess.run(["apt-get", "update", "-qq"], check=True)
+            subprocess.run(["apt-get", "install", "-y", "-q", "tesseract-ocr", "tesseract-ocr-eng"], check=True)
+            print("✅ Tesseract installed")
+        except Exception as e:
+            print(f"⚠️ Tesseract install failed (OCR unavailable): {e}")
     
     await connect_to_mongo()
     yield
