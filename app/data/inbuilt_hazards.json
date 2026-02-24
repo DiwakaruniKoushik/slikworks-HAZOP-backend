@@ -1,0 +1,207 @@
+[
+  {
+    "hazard_id": "HZ-01",
+    "name": "Unintended vehicle acceleration",
+    "description": "The vehicle accelerates unexpectedly without any input. This may cause collisions with other road users or obstacles."
+  },
+  {
+    "hazard_id": "HZ-02",
+    "name": "Loss of vehicle acceleration",
+    "description": "The vehicle stops moving or slows abruptly without warning. This can lead to loss of control and increased risk of rear-end collisions."
+  },
+  {
+    "hazard_id": "HZ-03",
+    "name": "Unintended vehicle acceleration in the opposite direction",
+    "description": "Unintended vehicle acceleration in the opposite direction occurs when the vehicle moves contrary to the driver's intended direction of travel. This can result in collisions with nearby objects, vehicles, or pedestrians, especially during low-speed maneuvers such as parking or traffic stops."
+  },
+  {
+    "hazard_id": "HZ-04",
+    "name": "Unintended vehicle deceleration",
+    "description": "The vehicle decelerates unintendedly leading to collision from a vehicle behind."
+  },
+  {
+    "hazard_id": "HZ-05",
+    "name": "Loss of vehicle deceleration",
+    "description": "The vehicle cannot slow down as expected during normal operation. This may increase stopping distance and risk of collision."
+  },
+  {
+    "hazard_id": "HZ-06",
+    "name": "Electric shock",
+    "description": "Electric shock occurs when a person is exposed to hazardous electrical energy within or around the vehicle. This can result in injury or fatality to occupants, emergency responders, or service personnel due to unintended contact with energized parts."
+  },
+  {
+    "hazard_id": "HZ-07",
+    "name": "Thermal event",
+    "description": "A sudden uncontrolled fire or heat release occurs. This poses immediate danger to occupants and surrounding property."
+  },
+  {
+    "hazard_id": "HZ-08",
+    "name": "Loss of vehicle stability",
+    "description": "The vehicle behaves unpredictably during turning or maneuvering. This may cause skidding, spinning, or rollover."
+  },
+  {
+    "hazard_id": "HZ-09",
+    "name": "Unintended vehicle jerk",
+    "description": "The vehicle exhibits abnormal motion or shaking. This may affect control or signal imminent unsafe behavior."
+  },
+  {
+    "hazard_id": "HZ-10",
+    "name": "Unintended vehicle motion",
+    "description": "The vehicle is supposed to be at rest but moves unintendedly leading to collision with traffic participants."
+  },
+  {
+    "hazard_id": "HZ-11",
+    "name": "Loss of steering control",
+    "description": "The vehicle does not respond correctly to steering input. This may prevent avoidance of obstacles and increase crash risk."
+  },
+  {
+    "hazard_id": "HZ-12",
+    "name": "Vehicle rollover",
+    "description": "The vehicle exhibits abnormal tilt or instability during acceleration, braking, or cornering. This may reduce controllability and increase rollover risk."
+  },
+  {
+    "hazard_id": "HZ-13",
+    "name": "Driver distraction due to visual overload on HMI",
+    "description": "Excessive or poorly timed visual information diverts the driver's attention from the road. This may delay reaction to traffic conditions and increase collision risk."
+  },
+  {
+    "hazard_id": "HZ-14",
+    "name": "Driver distraction due to auditory overload on HMI",
+    "description": "Loud, continuous, or misleading audio alerts interfere with the driver's situational awareness. This may reduce the ability to perceive external hazards such as sirens or warnings."
+  },
+  {
+    "hazard_id": "HZ-15",
+    "name": "Loss of vehicle information on HMI",
+    "description": "Important driving information is not presented to the driver when required. This may impair safe decision-making during vehicle operation."
+  },
+  {
+    "hazard_id": "HZ-16",
+    "name": "Incorrect vehicle information displayed on HMI",
+    "description": "The driver is presented with inaccurate or misleading information about vehicle status. This may result in inappropriate actions that compromise safety."
+  },
+  {
+    "hazard_id": "HZ-17",
+    "name": "Loss of camera display",
+    "description": "Visual aids used for maneuvering are unavailable when needed. This increases the risk of collisions during parking or low-speed operation."
+  },
+  {
+    "hazard_id": "HZ-18",
+    "name": "Frozen camera display",
+    "description": "The visual feed remains static and does not update while the vehicle continues to move. This may prevent the driver from accurately perceiving surroundings, increasing the risk of collision during maneuvering."
+  },
+  {
+    "hazard_id": "HZ-19",
+    "name": "Corrupted camera display",
+    "description": "The visual feed contains distorted, incomplete, or misleading imagery. This may cause incorrect interpretation of obstacles or distances, potentially leading to unsafe driving actions."
+  },
+  {
+    "hazard_id": "HZ-20",
+    "name": "Unintended door opening while driving",
+    "description": "A door opens while the vehicle is in motion. This may result in occupant ejection or collision with nearby road users."
+  },
+  {
+    "hazard_id": "HZ-21",
+    "name": "Inability to open doors after a crash",
+    "description": "Doors cannot be opened following an accident. This may delay occupant evacuation and increase injury risk."
+  },
+  {
+    "hazard_id": "HZ-22",
+    "name": "Unintended window movement",
+    "description": "Windows move without driver or occupant command. This may cause injury to operators who have their fingers on the window."
+  },
+  {
+    "hazard_id": "HZ-23",
+    "name": "Sunroof unintended movement",
+    "description": "The sunroof opens or closes unexpectedly. This may distract the driver or create a hazard to occupants."
+  },
+  {
+    "hazard_id": "HZ-24",
+    "name": "Seat position unintended movement",
+    "description": "A seat shifts unexpectedly while the vehicle is in motion. This may affect driver control or occupant restraint effectiveness."
+  },
+  {
+    "hazard_id": "HZ-25",
+    "name": "Loss of forward illumination",
+    "description": "The vehicle does not provide adequate road illumination during low visibility conditions. This may reduce obstacle detection distance and increase collision risk."
+  },
+  {
+    "hazard_id": "HZ-26",
+    "name": "Loss of brake light indication",
+    "description": "Following road users are not informed when the vehicle is decelerating. This may increase the likelihood of rear-end collisions."
+  },
+  {
+    "hazard_id": "HZ-27",
+    "name": "Failure of turn indication",
+    "description": "Other road users are not informed of intended direction changes. This may result in side-impact or lane-change collisions."
+  },
+  {
+    "hazard_id": "HZ-28",
+    "name": "Unintended activation of exterior lighting",
+    "description": "Lighting activates without driver intent. This may mislead other road users about vehicle behavior."
+  },
+  {
+    "hazard_id": "HZ-29",
+    "name": "Hazard light malfunction",
+    "description": "Emergency signaling is unavailable when needed. This may increase risk during breakdowns or roadside stops."
+  },
+  {
+    "hazard_id": "HZ-30",
+    "name": "Wiper system malfunction during adverse weather",
+    "description": "Windshield clearing function is unavailable or ineffective in rain or snow. This may impair driver visibility and increase crash risk."
+  },
+  {
+    "hazard_id": "HZ-31",
+    "name": "Trunk or tailgate opening while driving",
+    "description": "The rear compartment opens while the vehicle is in motion. This may obstruct rear visibility or cause objects to fall onto the roadway."
+  },
+  {
+    "hazard_id": "HZ-32",
+    "name": "Unintended horn activation",
+    "description": "The horn sounds without driver input. This may startle nearby road users and cause unintended reactions."
+  },
+  {
+    "hazard_id": "HZ-33",
+    "name": "Loss of defogging/defrosting capability",
+    "description": "Windows cannot be cleared of condensation or ice when required. This may significantly reduce driver visibility."
+  },
+  {
+    "hazard_id": "HZ-34",
+    "name": "Airbag fails to deploy in a crash",
+    "description": "An airbag does not deploy during a collision event. This may result in insufficient cushioning of occupants and increased injury severity."
+  },
+  {
+    "hazard_id": "HZ-35",
+    "name": "Airbag deploys without a crash",
+    "description": "An airbag inflates unexpectedly while driving or when stationary. This may obstruct visibility, startle the driver, and cause loss of control or injury."
+  },
+  {
+    "hazard_id": "HZ-36",
+    "name": "Seatbelt fails to restrain occupant",
+    "description": "The seatbelt does not properly secure the occupant during a collision. This may result in excessive forward movement or contact with interior structures."
+  },
+  {
+    "hazard_id": "HZ-37",
+    "name": "Seatbelt releases unintentionally during crash",
+    "description": "The restraint does not remain latched during impact. This may lead to occupant displacement or ejection from the seating position."
+  },
+  {
+    "hazard_id": "HZ-38",
+    "name": "Seatbelt cannot be released after crash",
+    "description": "The restraint remains locked after a collision event. This may delay occupant evacuation and increase risk during secondary hazards such as fire."
+  },
+  {
+    "hazard_id": "HZ-39",
+    "name": "Excessive seatbelt restraint force",
+    "description": "The seatbelt applies force that is too high during impact. This may cause chest or torso injuries to the occupant."
+  },
+  {
+    "hazard_id": "HZ-40",
+    "name": "Pretensioner fails to activate during crash",
+    "description": "The occupant is not pulled firmly into the seat at the start of a collision. This may reduce overall restraint effectiveness and increase injury risk."
+  },
+  {
+    "hazard_id": "HZ-41",
+    "name": "Pretensioner activates without crash",
+    "description": "The restraint tightens unexpectedly during normal driving or when stationary. This may startle the driver or cause minor injury and distraction."
+  }
+]
