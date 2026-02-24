@@ -5,7 +5,7 @@ Triggers WebSocket broadcasts via collaboration backend
 
 import logging
 import httpx
-from typing import Literal, Optional
+from typing import Literal, Optional, Dict, Any
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -19,7 +19,8 @@ async def trigger_hazop_update_webhook(
         "worksheet",
         "general"
     ],
-    hazop_id: Optional[str] = None
+    hazop_id: Optional[str] = None,
+    metadata: Optional[Dict[str, Any]] = None
 ):
     """Trigger webhook to broadcast HAZOP update"""
     
@@ -28,6 +29,8 @@ async def trigger_hazop_update_webhook(
     print(f"  - user_email: {user_email}")
     print(f"  - update_type: {update_type}")
     print(f"  - hazop_id: {hazop_id}")
+    if metadata:
+        print(f"   - metadata: {metadata}")
     
     if not settings.COLLABORATION_BACKEND_URL:
         print("❌ COLLABORATION_BACKEND_URL not configured!")
@@ -43,7 +46,8 @@ async def trigger_hazop_update_webhook(
             "projectId": project_id,
             "updatedBy": user_email,
             "updateType": update_type,
-            "hazopId": hazop_id
+            "hazopId": hazop_id,
+            **(metadata or {})
         }
         
         print(f"📦 Payload: {payload}")

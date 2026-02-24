@@ -87,16 +87,35 @@ class AddCommentRequest(BaseModel):
 # ============================================================================
 
 class HazardMetadata(BaseModel):
-    """Per-hazard metadata including override type and confidence"""
-    hazard_id: str  # Custom ID like H001
-    override_type: Literal["manual", "semantic", "ai_model"]
-    confidence: Optional[float] = None
-    added_at: datetime = Field(default_factory=datetime.utcnow)
-    added_by: Optional[str] = None
-    
-    model_config = ConfigDict(
-        populate_by_name=True
+    hazard_id: str = Field(
+        ...,
+        alias="hazardId",           # reads camelCase from MongoDB
+        serialization_alias="hazardId"  # writes camelCase to frontend
     )
+    override_type: Literal["manual", "semantic", "ai_model", "llm_matching"] = Field(
+        ...,
+        alias="overrideType",
+        serialization_alias="overrideType"
+    )
+    confidence: Optional[float] = None
+    reason: Optional[str] = None
+    added_at: datetime = Field(
+        default_factory=datetime.utcnow,
+        alias="addedAt",
+        serialization_alias="addedAt"
+    )
+    added_by: Optional[str] = Field(
+        None,
+        alias="addedBy",
+        serialization_alias="addedBy"
+    )
+
+    model_config = ConfigDict(
+        populate_by_name=True,   # also accepts snake_case (hazard_id) for new data
+        serialize_by_alias=True
+    )
+    
+
 
 # ============================================================================
 # Hazard Mapping Models
@@ -118,13 +137,15 @@ class HazardMappingBase(BaseModel):
 class HazardMappingCreate(HazardMappingBase):
     """Create hazard mapping"""
     created_by: str
-    override_type: Optional[Literal["manual", "semantic", "ai_model"]] = "manual"
+    override_type: Optional[Literal["manual", "semantic", "ai_model","llm_matching"]] = "manual"
     hazard_confidences: Optional[Dict[str, float]] = None
 
 class HazardMappingUpdate(BaseModel):
     """Update hazard mapping"""
     hazard_ids: Optional[List[str]] = None
     hazard_metadata: Optional[Dict[str, HazardMetadata]] = None
+    override_type: Optional[Literal["manual", "semantic", "ai_model","llm_matching"]] = None  # ← ADD
+    hazard_confidences: Optional[Dict[str, float]] = None                       # ← ADD
     notes: Optional[str] = None
     description: Optional[str] = None
     malfunction: Optional[str] = None   
@@ -155,7 +176,7 @@ class HazardMappingResponse(BaseModel):
     guideword_id: str = Field(..., serialization_alias="guidewordId")
     hazard_ids: List[str] = Field(..., serialization_alias="hazardIds")
     hazard_details: List[dict] = Field(..., serialization_alias="hazardDetails")
-    hazard_metadata: Optional[Dict[str, dict]] = Field(None, serialization_alias="hazardMetadata")
+    hazard_metadata: Optional[Dict[str, HazardMetadata]] = Field(None, serialization_alias="hazardMetadata")
     notes: Optional[str] = None
     description: Optional[str] = None
     malfunction: Optional[str] = None
@@ -167,5 +188,6 @@ class HazardMappingResponse(BaseModel):
 
     model_config = ConfigDict(
         from_attributes=True,
-        populate_by_name=True
+        populate_by_name=True,
+        serialize_by_alias = True
     )

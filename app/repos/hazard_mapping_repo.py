@@ -88,11 +88,13 @@ class HazardMappingRepository:
         guideword_id: str
     ) -> bool:
         """Delete mapping for Function+Guideword pair"""
+        print(f"🗑️ DELETE ATTEMPT: hazop={hazop_study_id} func={function_id} gw={guideword_id}")
         result = await self.collection.delete_one({
             "hazop_study_id": hazop_study_id,
             "function_id": function_id,
             "guideword_id": guideword_id
         })
+        print(f"🗑️ DELETE RESULT: deleted_count={result.deleted_count}")
         return result.deleted_count > 0
     
     # ============================================================================
