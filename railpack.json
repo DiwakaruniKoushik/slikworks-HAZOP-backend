@@ -1,3 +1,5 @@
 {
-  "aptPackages": ["tesseract-ocr", "tesseract-ocr-eng"]
+  "deploy": {
+    "startCommand": "bash start.sh"
+  }
 }
