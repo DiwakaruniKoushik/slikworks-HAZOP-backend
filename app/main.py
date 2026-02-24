@@ -53,3 +53,25 @@ async def debug_tesseract():
     except Exception as e:
         version = f"Error: {str(e)}"
     return {"version": version, "paths": paths_checked}
+
+
+@app.get("/debug/system")
+async def debug_system():
+    import subprocess
+    import shutil
+    
+    results = {}
+    
+    # Check package managers
+    results["apt"] = shutil.which("apt-get") is not None
+    results["apk"] = shutil.which("apk") is not None  # Alpine Linux
+    results["yum"] = shutil.which("yum") is not None
+    
+    # Check OS info
+    try:
+        os_info = subprocess.run(["cat", "/etc/os-release"], capture_output=True, text=True)
+        results["os"] = os_info.stdout
+    except:
+        results["os"] = "unknown"
+    
+    return results
