@@ -1,213 +1,193 @@
 import base64
 import io
+import re
 import pandas as pd
+import numpy as np
+import cv2
+from PIL import Image
 from typing import List, Dict, Any, Literal
 from fastapi import HTTPException, status
-import pytesseract
-from PIL import Image
-import cv2
-import numpy as np
-import re
 
+
+# ─── Column name mappings per data type ───────────────────────────────────────
+
+_COLUMN_CONFIG = {
+    "functions":  {"id_col": "Function ID",  "name_col": "Function Name",  "db_field": "function_id",  "ocr_prefix": "F",  "ocr_keywords": ["function", "id"]},
+    "guidewords": {"id_col": "Guideword ID", "name_col": "Guideword Name", "db_field": "guideword_id", "ocr_prefix": "GW", "ocr_keywords": ["guideword", "id"]},
+    "hazards":    {"id_col": "Hazard ID",    "name_col": "Hazard Name",    "db_field": "hazard_id",    "ocr_prefix": "H",  "ocr_keywords": ["hazard", "id"]},
+}
+
+
+# =============================================================================
+# EXCEL PROCESSOR
+# =============================================================================
 
 class ExcelProcessor:
-    """Process Excel files for HAZOP data"""
+    """
+    Parses Excel uploads for functions, guidewords, and hazards.
+
+    Expected column layout (Description is optional for all types):
+        | <Type> ID | <Type> Name | Description |
+    """
 
     @staticmethod
     async def process_excel(
         file_content: bytes,
         data_type: Literal["functions", "guidewords", "hazards"],
-        hazop_study_id: str
+        hazop_study_id: str,
     ) -> List[Dict[str, Any]]:
-        """
-        Process Excel file and extract data.
+        config    = _COLUMN_CONFIG[data_type]
+        id_col    = config["id_col"]
+        name_col  = config["name_col"]
+        db_field  = config["db_field"]
 
-        Expected Excel formats (Description column is optional):
-
-        FUNCTIONS:
-        | Function ID | Function Name       | Description         |
-        |-------------|---------------------|---------------------|
-        | F001        | Control Temperature | Maintains coolant.. |
-
-        GUIDEWORDS:
-        | Guideword ID | Guideword Name | Description              |
-        |--------------|----------------|--------------------------|
-        | GW001        | No             | Complete absence of flow |
-
-        HAZARDS:
-        | Hazard ID | Hazard Name | Description          |
-        |-----------|-------------|----------------------|
-        | H001      | Fire        | Uncontrolled burning |
-        """
         try:
             df = pd.read_excel(io.BytesIO(file_content))
             df.columns = df.columns.str.strip()
 
-            if data_type == "functions":
-                id_col_name = "Function ID"
-                name_col_name = "Function Name"
-                db_id_field = "function_id"
-            elif data_type == "guidewords":
-                id_col_name = "Guideword ID"
-                name_col_name = "Guideword Name"
-                db_id_field = "guideword_id"
-            elif data_type == "hazards":
-                id_col_name = "Hazard ID"
-                name_col_name = "Hazard Name"
-                db_id_field = "hazard_id"
-
-            desc_col_name = "Description"  # optional, same for all types
-
-            if id_col_name not in df.columns:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Excel file must contain a '{id_col_name}' column"
-                )
-
-            if name_col_name not in df.columns:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Excel file must contain a '{name_col_name}' column"
-                )
+            # Validate required columns
+            for col in (id_col, name_col):
+                if col not in df.columns:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Excel file must contain a '{col}' column",
+                    )
 
             items = []
             for idx, row in df.iterrows():
-                if pd.isna(row[id_col_name]) or str(row[id_col_name]).strip() == "":
+                if pd.isna(row[id_col]) or not str(row[id_col]).strip():
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"Row {idx + 2}: {id_col_name} cannot be empty"
+                        detail=f"Row {idx + 2}: {id_col} cannot be empty",
                     )
-
-                if pd.isna(row[name_col_name]) or str(row[name_col_name]).strip() == "":
+                if pd.isna(row[name_col]) or not str(row[name_col]).strip():
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"Row {idx + 2}: {name_col_name} cannot be empty"
+                        detail=f"Row {idx + 2}: {name_col} cannot be empty",
                     )
 
-                item_data: Dict[str, Any] = {
+                item: Dict[str, Any] = {
                     "hazop_study_id": hazop_study_id,
-                    db_id_field: str(row[id_col_name]).strip(),
-                    "name": str(row[name_col_name]).strip(),
-                    "order": idx + 1,
+                    db_field:         str(row[id_col]).strip(),
+                    "name":           str(row[name_col]).strip(),
+                    "order":          idx + 1,
                 }
 
-                # ✅ Include description if column exists and cell is non-empty
-                if desc_col_name in df.columns and not pd.isna(row[desc_col_name]):
-                    desc_val = str(row[desc_col_name]).strip()
-                    if desc_val:
-                        item_data["description"] = desc_val
+                if "Description" in df.columns and not pd.isna(row["Description"]):
+                    desc = str(row["Description"]).strip()
+                    if desc:
+                        item["description"] = desc
 
-                items.append(item_data)
+                items.append(item)
 
             if not items:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="No valid data found in Excel file"
+                    detail="No valid data found in Excel file",
                 )
 
-            ids = [item[db_id_field] for item in items]
-            duplicate_ids = [id_val for id_val in ids if ids.count(id_val) > 1]
-            if duplicate_ids:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Duplicate {db_id_field} found: {', '.join(set(duplicate_ids))}"
-                )
-
+            ExcelProcessor._check_duplicate_ids(items, db_field)
             return items
 
-        except pd.errors.ParserError as e:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Failed to parse Excel file: {str(e)}"
-            )
         except HTTPException:
             raise
+        except pd.errors.ParserError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,          detail=f"Failed to parse Excel file: {e}")
         except Exception as e:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Error processing Excel file: {str(e)}"
-            )
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Error processing Excel file: {e}")
 
     @staticmethod
     def validate_excel_data(
         items: List[Dict[str, Any]],
-        data_type: Literal["functions", "guidewords", "hazards"]
+        data_type: Literal["functions", "guidewords", "hazards"],
     ) -> List[Any]:
-        """Validate and convert to Pydantic models"""
+        """Convert raw dicts to Pydantic models, raising 400 on validation failure."""
         from app.models.hazop_data import FunctionCreate, GuidewordCreate, HazardCreate
 
-        validated_items = []
+        model_map = {
+            "functions":  FunctionCreate,
+            "guidewords": GuidewordCreate,
+            "hazards":    HazardCreate,
+        }
+        model = model_map[data_type]
 
+        validated = []
         for item in items:
             try:
-                if data_type == "functions":
-                    validated_items.append(FunctionCreate(**item))
-                elif data_type == "guidewords":
-                    validated_items.append(GuidewordCreate(**item))
-                elif data_type == "hazards":
-                    validated_items.append(HazardCreate(**item))
+                validated.append(model(**item))
             except Exception as e:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Invalid data format: {str(e)}"
-                )
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid data format: {e}")
 
-        return validated_items
+        return validated
 
+    @staticmethod
+    def _check_duplicate_ids(items: List[Dict], id_field: str):
+        ids       = [item[id_field] for item in items]
+        duplicates = {v for v in ids if ids.count(v) > 1}
+        if duplicates:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Duplicate {id_field} found: {', '.join(duplicates)}",
+            )
+
+
+# =============================================================================
+# IMAGE PROCESSOR
+# =============================================================================
 
 class ImageProcessor:
-    """Process images using OCR to extract HAZOP data"""
+    """
+    Extracts HAZOP data from images using OCR.
+
+    Expected table format in the image (Description column is optional):
+        | <Type> ID | <Type> Name | Description |
+    """
 
     def __init__(self):
         from app.config import settings
         import pytesseract
-        tesseract_path = settings.get_tesseract_path()
-        if tesseract_path:
-            pytesseract.pytesseract.tesseract_cmd = tesseract_path
+        path = settings.get_tesseract_path()
+        if path:
+            pytesseract.pytesseract.tesseract_cmd = path
 
     async def process_image(
         self,
         image_base64: str,
         media_type: str,
         data_type: Literal["functions", "guidewords", "hazards"],
-        hazop_study_id: str
+        hazop_study_id: str,
     ) -> List[Dict[str, Any]]:
-        """Use OCR to extract structured data from image"""
         try:
+            import pytesseract
             image_bytes = base64.b64decode(image_base64)
-            image = Image.open(io.BytesIO(image_bytes))
-            processed_image = self._preprocess_image(image)
-            extracted_text = pytesseract.image_to_string(processed_image)
-            items = self._parse_ocr_text(extracted_text, data_type, hazop_study_id)
-            return items
-
+            image       = Image.open(io.BytesIO(image_bytes))
+            processed   = self._preprocess_image(image)
+            text        = pytesseract.image_to_string(processed)
+            return self._parse_ocr_text(text, data_type, hazop_study_id)
+        except HTTPException:
+            raise
         except Exception as e:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Error processing image with OCR: {str(e)}"
-            )
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Error processing image with OCR: {e}")
 
     def _preprocess_image(self, image: Image.Image) -> np.ndarray:
-        """Preprocess image to improve OCR accuracy"""
-        img_array = np.array(image)
+        """
+        Convert to grayscale, upscale if small, denoise, and binarise
+        to maximise OCR accuracy.
+        """
+        img = np.array(image)
+        gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY) if img.ndim == 3 else img
 
-        if len(img_array.shape) == 3:
-            gray = cv2.cvtColor(img_array, cv2.COLOR_RGB2GRAY)
-        else:
-            gray = img_array
-
-        height, width = gray.shape
-        if height < 600:
-            scale_factor = 600 / height
-            new_width = int(width * scale_factor)
-            gray = cv2.resize(gray, (new_width, 600), interpolation=cv2.INTER_CUBIC)
+        # Upscale short images so OCR has enough resolution
+        h, w = gray.shape
+        if h < 600:
+            scale = 600 / h
+            gray  = cv2.resize(gray, (int(w * scale), 600), interpolation=cv2.INTER_CUBIC)
 
         denoised = cv2.fastNlMeansDenoising(gray, None, h=10, templateWindowSize=7, searchWindowSize=21)
-        binary = cv2.adaptiveThreshold(denoised, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 11, 2)
+        binary   = cv2.adaptiveThreshold(denoised, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 11, 2)
+        binary   = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, np.ones((1, 1), np.uint8))
 
-        kernel = np.ones((1, 1), np.uint8)
-        binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, kernel)
-
+        # Invert if background is dark
         if np.mean(binary) < 127:
             binary = cv2.bitwise_not(binary)
 
@@ -217,198 +197,122 @@ class ImageProcessor:
         self,
         text: str,
         data_type: str,
-        hazop_study_id: str
+        hazop_study_id: str,
     ) -> List[Dict[str, Any]]:
-        """
-        Parse OCR extracted text into structured data.
+        """Parse raw OCR text into structured row dicts, skipping the header."""
+        config   = _COLUMN_CONFIG[data_type]
+        db_field = config["db_field"]
+        prefix   = config["ocr_prefix"]
+        keywords = config["ocr_keywords"]
 
-        Expected format (Description column is optional):
-        Function ID | Function Name       | Description
-        F001        | Control Temperature | Maintains coolant temp...
-        """
-        try:
-            lines = [line.strip() for line in text.split('\n') if line.strip()]
+        lines = [l.strip() for l in text.split("\n") if l.strip()]
+        if not lines:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No text could be extracted from the image")
 
-            if not lines:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="No text could be extracted from the image"
-                )
+        # Skip header row
+        data_start = 0
+        for i, line in enumerate(lines):
+            if any(kw in line.lower() for kw in keywords):
+                data_start = i + 1
+                break
 
-            if data_type == "functions":
-                id_field = "function_id"
-                expected_header_keywords = ["function", "id"]
-                id_prefix = "F"
-            elif data_type == "guidewords":
-                id_field = "guideword_id"
-                expected_header_keywords = ["guideword", "id"]
-                id_prefix = "GW"
-            elif data_type == "hazards":
-                id_field = "hazard_id"
-                expected_header_keywords = ["hazard", "id"]
-                id_prefix = "H"
+        items = []
+        for line in lines[data_start:]:
+            parts = self._split_line(line)
+            if len(parts) < 2:
+                continue
 
-            # Find and skip header row
-            data_start_idx = 0
-            for idx, line in enumerate(lines):
-                line_lower = line.lower()
-                if any(keyword in line_lower for keyword in expected_header_keywords):
-                    data_start_idx = idx + 1
-                    break
+            item_id   = self._clean_ocr_id(parts[0], prefix)
+            item_name = parts[1]
+            item_desc = parts[2] if len(parts) > 2 else None
 
-            items = []
-            for line in lines[data_start_idx:]:
-                if not line.strip():
-                    continue
+            if not item_id or not item_name:
+                continue
 
-                # Try delimiters in order: pipe, tab, multiple spaces
-                if '|' in line:
-                    parts = [p.strip() for p in line.split('|') if p.strip()]
-                elif '\t' in line:
-                    parts = [p.strip() for p in line.split('\t') if p.strip()]
-                else:
-                    parts = [p.strip() for p in re.split(r'\s{2,}', line) if p.strip()]
+            item: Dict[str, Any] = {
+                "hazop_study_id": hazop_study_id,
+                db_field:         item_id,
+                "name":           item_name,
+                "order":          len(items) + 1,
+            }
+            if item_desc:
+                item["description"] = item_desc
 
-                if not parts or len(parts) < 2:
-                    parts = [p.strip() for p in line.split() if p.strip()]
-                    if len(parts) < 2:
-                        continue
+            items.append(item)
 
-                item_id = parts[0].strip()
-                item_name = parts[1].strip()
-                # ✅ 3rd column is description if present
-                item_desc = parts[2].strip() if len(parts) > 2 else None
-
-                item_id = self._clean_ocr_id(item_id, id_prefix)
-
-                if not item_id or not item_name:
-                    continue
-
-                item_data: Dict[str, Any] = {
-                    "hazop_study_id": hazop_study_id,
-                    id_field: item_id,
-                    "name": item_name,
-                    "order": len(items) + 1,
-                }
-
-                # ✅ Include description if OCR found a 3rd column
-                if item_desc:
-                    item_data["description"] = item_desc
-
-                items.append(item_data)
-
-            if not items:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="No valid data rows found in the image. Please ensure the image contains a clear table with ID and Name columns."
-                )
-
-            ids = [item[id_field] for item in items]
-            duplicate_ids = [id_val for id_val in ids if ids.count(id_val) > 1]
-            if duplicate_ids:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Duplicate {id_field} found: {', '.join(set(duplicate_ids))}"
-                )
-
-            return items
-
-        except HTTPException:
-            raise
-        except Exception as e:
+        if not items:
             raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Error parsing OCR text: {str(e)}"
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No valid data rows found in the image. Ensure the image contains a clear table with ID and Name columns.",
             )
 
-    def _clean_ocr_id(self, ocr_id: str, expected_prefix: str) -> str:
-        """Clean up common OCR errors in IDs"""
-        prefix_pattern = re.escape(expected_prefix)
-        match = re.match(f'^{prefix_pattern}(.*)$', ocr_id, re.IGNORECASE)
+        ExcelProcessor._check_duplicate_ids(items, db_field)
+        return items
 
+    @staticmethod
+    def _split_line(line: str) -> List[str]:
+        """Split a text line on pipes, tabs, or multiple spaces."""
+        if "|" in line:
+            return [p.strip() for p in line.split("|") if p.strip()]
+        if "\t" in line:
+            return [p.strip() for p in line.split("\t") if p.strip()]
+        parts = [p.strip() for p in re.split(r"\s{2,}", line) if p.strip()]
+        # Last resort: split on any whitespace
+        return parts if len(parts) >= 2 else [p.strip() for p in line.split() if p.strip()]
+
+    @staticmethod
+    def _clean_ocr_id(ocr_id: str, prefix: str) -> str:
+        """
+        Normalise common OCR misreads in ID strings
+        (e.g. O→0, l→1, S→5) and re-attach the expected prefix.
+        """
+        match = re.match(f"^{re.escape(prefix)}(.*)$", ocr_id, re.IGNORECASE)
         if match:
             number_part = match.group(1)
         else:
-            number_start = len(expected_prefix)
-            for i in range(len(ocr_id)):
-                if ocr_id[i].isdigit() or ocr_id[i] in 'Ool':
-                    number_start = i
-                    break
-            number_part = ocr_id[number_start:]
+            # Find where the numeric portion starts
+            start = next((i for i, c in enumerate(ocr_id) if c.isdigit() or c in "Ool"), len(prefix))
+            number_part = ocr_id[start:]
 
-        cleaned_number = number_part.replace('O', '0')
-        cleaned_number = cleaned_number.replace('o', '0')
-        cleaned_number = cleaned_number.replace('I', '1')
-        cleaned_number = cleaned_number.replace('l', '1')
-        cleaned_number = cleaned_number.replace('S', '5')
+        number_part = number_part.translate(str.maketrans("OoIlS", "00115"))
+        return prefix + number_part
 
-        return expected_prefix + cleaned_number
 
+# =============================================================================
+# MANUAL PROCESSOR
+# =============================================================================
 
 class ManualProcessor:
-    """Process manually entered data"""
+    """Validates and converts manually entered data from the frontend."""
 
     @staticmethod
     def process_manual_data(
         items: List[Dict[str, Any]],
         data_type: Literal["functions", "guidewords", "hazards"],
-        hazop_study_id: str
+        hazop_study_id: str,
     ) -> List[Any]:
-        """Process and validate manually entered data.
-        Description passes through from the frontend payload automatically.
-        """
         from app.models.hazop_data import FunctionCreate, GuidewordCreate, HazardCreate
 
-        if data_type == "functions":
-            id_field = "function_id"
-        elif data_type == "guidewords":
-            id_field = "guideword_id"
-        elif data_type == "hazards":
-            id_field = "hazard_id"
+        db_field  = _COLUMN_CONFIG[data_type]["db_field"]
+        model_map = {"functions": FunctionCreate, "guidewords": GuidewordCreate, "hazards": HazardCreate}
+        model     = model_map[data_type]
 
         for idx, item in enumerate(items):
-            if "hazop_study_id" not in item:
-                item["hazop_study_id"] = hazop_study_id
+            item.setdefault("hazop_study_id", hazop_study_id)
+            item.setdefault("order", idx + 1)
 
-            if id_field not in item or not item[id_field]:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Item {idx + 1}: {id_field} is required"
-                )
+            if not item.get(db_field):
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Item {idx + 1}: {db_field} is required")
+            if not item.get("name"):
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Item {idx + 1}: name is required")
 
-            if "name" not in item or not item["name"]:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Item {idx + 1}: name is required"
-                )
+        ExcelProcessor._check_duplicate_ids(items, db_field)
 
-            if "order" not in item:
-                item["order"] = idx + 1
-
-            # ✅ description passes through as-is from the frontend payload
-            # no stripping or defaulting needed — FunctionCreate etc. accept Optional[str]
-
-        ids = [item[id_field] for item in items]
-        duplicate_ids = [id_val for id_val in ids if ids.count(id_val) > 1]
-        if duplicate_ids:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Duplicate {id_field} found: {', '.join(set(duplicate_ids))}"
-            )
-
-        validated_items = []
+        validated = []
         for item in items:
             try:
-                if data_type == "functions":
-                    validated_items.append(FunctionCreate(**item))
-                elif data_type == "guidewords":
-                    validated_items.append(GuidewordCreate(**item))
-                elif data_type == "hazards":
-                    validated_items.append(HazardCreate(**item))
+                validated.append(model(**item))
             except Exception as e:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Invalid data format: {str(e)}"
-                )
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid data format: {e}")
 
-        return validated_items
+        return validated
