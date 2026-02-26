@@ -1,6 +1,6 @@
 # app/api/v1/hazop_data.py
 
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Query
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from typing import List, Optional, Dict, Any
 import base64
@@ -218,6 +218,12 @@ async def get_function(function_id: str, db: AsyncIOMotorDatabase = Depends(get_
 async def update_function(
     function_id: str,
     update_data: FunctionUpdate,
+    # ✅ Accept the caller's user email as an optional query param.
+    # The frontend passes its authenticated user's email so the WebSocket
+    # broadcast carries the real identity instead of the hardcoded "system".
+    # Falls back to "system" for backwards compatibility with callers that
+    # don't send it.
+    updated_by:  str                  = Query(default="system"),
     db:          AsyncIOMotorDatabase = Depends(get_db),
 ):
     svc      = HazopDataService(db)
@@ -232,7 +238,7 @@ async def update_function(
 
     if function:
         await trigger_hazop_update_webhook(
-            project_id=function.project_id, user_email="system",
+            project_id=function.project_id, user_email=updated_by,
             update_type="data_setup", hazop_id=function.hazop_study_id,
             metadata={"changeType": "function_edit", "functionId": function_id},
         )
@@ -240,7 +246,11 @@ async def update_function(
 
 
 @router.delete("/functions/{function_id}")
-async def delete_function(function_id: str, db: AsyncIOMotorDatabase = Depends(get_db)):
+async def delete_function(
+    function_id: str,
+    updated_by:  str                  = Query(default="system"),
+    db:          AsyncIOMotorDatabase = Depends(get_db),
+):
     svc      = HazopDataService(db)
     function = await svc.function_repo.get_by_id(function_id)
 
@@ -255,12 +265,12 @@ async def delete_function(function_id: str, db: AsyncIOMotorDatabase = Depends(g
 
     if function:
         await trigger_hazop_update_webhook(
-            project_id=function.project_id, user_email="system",
+            project_id=function.project_id, user_email=updated_by,
             update_type="data_setup", hazop_id=function.hazop_study_id,
         )
         if deleted_count > 0:
             await trigger_hazop_update_webhook(
-                project_id=function.project_id, user_email="system",
+                project_id=function.project_id, user_email=updated_by,
                 update_type="worksheet", hazop_id=function.hazop_study_id,
             )
     return result
@@ -347,6 +357,7 @@ async def get_guideword(guideword_id: str, db: AsyncIOMotorDatabase = Depends(ge
 async def update_guideword(
     guideword_id: str,
     update_data:  GuidewordUpdate,
+    updated_by:   str                  = Query(default="system"),
     db:           AsyncIOMotorDatabase = Depends(get_db),
 ):
     svc       = HazopDataService(db)
@@ -361,14 +372,18 @@ async def update_guideword(
 
     if guideword:
         await trigger_hazop_update_webhook(
-            project_id=guideword.project_id, user_email="system",
+            project_id=guideword.project_id, user_email=updated_by,
             update_type="data_setup", hazop_id=guideword.hazop_study_id,
         )
     return result
 
 
 @router.delete("/guidewords/{guideword_id}")
-async def delete_guideword(guideword_id: str, db: AsyncIOMotorDatabase = Depends(get_db)):
+async def delete_guideword(
+    guideword_id: str,
+    updated_by:   str                  = Query(default="system"),
+    db:           AsyncIOMotorDatabase = Depends(get_db),
+):
     svc       = HazopDataService(db)
     guideword = await svc.guideword_repo.get_by_id(guideword_id)
 
@@ -383,12 +398,12 @@ async def delete_guideword(guideword_id: str, db: AsyncIOMotorDatabase = Depends
 
     if guideword:
         await trigger_hazop_update_webhook(
-            project_id=guideword.project_id, user_email="system",
+            project_id=guideword.project_id, user_email=updated_by,
             update_type="data_setup", hazop_id=guideword.hazop_study_id,
         )
         if deleted_count > 0:
             await trigger_hazop_update_webhook(
-                project_id=guideword.project_id, user_email="system",
+                project_id=guideword.project_id, user_email=updated_by,
                 update_type="worksheet", hazop_id=guideword.hazop_study_id,
             )
     return result
@@ -478,6 +493,7 @@ async def get_hazard(hazard_id: str, db: AsyncIOMotorDatabase = Depends(get_db))
 async def update_hazard(
     hazard_id:   str,
     update_data: HazardUpdate,
+    updated_by:  str                  = Query(default="system"),
     db:          AsyncIOMotorDatabase = Depends(get_db),
 ):
     svc    = HazopDataService(db)
@@ -495,8 +511,6 @@ async def update_hazard(
         update_data.hazard_id if is_id_changing else None,
     )
 
-    # Identify which combos reference this hazard so the frontend can
-    # offer to regenerate their AI mappings. Only non-manual mappings are flagged.
     affected_combos = []
     if is_name_changing:
         from app.repos.hazard_mapping_repo import HazardMappingRepository
@@ -519,7 +533,7 @@ async def update_hazard(
             })
 
     await trigger_hazop_update_webhook(
-        project_id=hazard.project_id, user_email="system",
+        project_id=hazard.project_id, user_email=updated_by,
         update_type="data_setup", hazop_id=hazard.hazop_study_id,
         metadata={
             "changeType":       "hazard_edit" if is_name_changing else "hazard_update",
@@ -529,16 +543,27 @@ async def update_hazard(
             "hazardId":         result.hazard_id,
         },
     )
+
     if is_id_changing:
         await trigger_hazop_update_webhook(
-            project_id=hazard.project_id, user_email="system",
-            update_type="worksheet", hazop_id=hazard.hazop_study_id,
+            project_id=hazard.project_id, user_email=updated_by,
+            update_type="data_setup", hazop_id=hazard.hazop_study_id,
+            metadata={
+                "changeType":  "hazard_id_rename",
+                "oldHazardId": old_hazard_id,
+                "newHazardId": result.hazard_id,
+            },
         )
+
     return result
 
 
 @router.delete("/hazards/{hazard_id}")
-async def delete_hazard(hazard_id: str, db: AsyncIOMotorDatabase = Depends(get_db)):
+async def delete_hazard(
+    hazard_id:  str,
+    updated_by: str                  = Query(default="system"),
+    db:         AsyncIOMotorDatabase = Depends(get_db),
+):
     """Delete a hazard and remove it from all mapping documents that reference it."""
     svc           = HazopDataService(db)
     hazard        = await svc.hazard_repo.get_by_id(hazard_id)
@@ -579,7 +604,7 @@ async def delete_hazard(hazard_id: str, db: AsyncIOMotorDatabase = Depends(get_d
 
     if hazard:
         await trigger_hazop_update_webhook(
-            project_id=hazard.project_id, user_email="system",
+            project_id=hazard.project_id, user_email=updated_by,
             update_type="data_setup", hazop_id=hazard.hazop_study_id,
             metadata={
                 "changeType":    "hazard_delete",
@@ -589,7 +614,7 @@ async def delete_hazard(hazard_id: str, db: AsyncIOMotorDatabase = Depends(get_d
         )
         if had_affected:
             await trigger_hazop_update_webhook(
-                project_id=hazard.project_id, user_email="system",
+                project_id=hazard.project_id, user_email=updated_by,
                 update_type="worksheet", hazop_id=hazard.hazop_study_id,
             )
     return result
@@ -597,8 +622,6 @@ async def delete_hazard(hazard_id: str, db: AsyncIOMotorDatabase = Depends(get_d
 
 # =============================================================================
 # INBUILT HAZARDS
-# Walks up the directory tree to find data/inbuilt_hazards.json, so it works
-# regardless of the working directory on both localhost and Railway.
 # =============================================================================
 
 @router.get("/inbuilt-hazards")
