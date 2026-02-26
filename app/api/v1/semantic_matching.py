@@ -25,14 +25,14 @@ INBUILT_SIMILARITY_THRESHOLD = 0.85
 
 class BulkMatchRequest(BaseModel):
     hazop_study_id:     str
-    project_id:         str           # needed to create mapping documents
-    created_by:         str           # MongoDB user ID of the requesting user
+    project_id:         str
+    created_by:         str
     combos:             List[Dict[str, str]]
     top_k:              int   = 5
     absolute_threshold: float = 0.15
     relative_threshold: float = 0.1
     use_llm:            bool  = True
-    llm_batch_size:     int   = 15    # increased from 10 → fewer LLM round trips
+    llm_batch_size:     int   = 25    # ✅ increased from 15 → fewer LLM round trips
     inbuilt_hazards:    List[Dict] = []
 
 
@@ -41,7 +41,6 @@ class BulkMatchRequest(BaseModel):
 # =============================================================================
 
 async def _get_user_email(user_id: str, db: AsyncIOMotorDatabase) -> str:
-    """Resolve a MongoDB user ID to an email address, falling back to the ID itself."""
     try:
         user = await db.users.find_one({"_id": ObjectId(user_id)})
         if user and "email" in user:
@@ -59,17 +58,12 @@ async def _save_inbuilt_hazards(
     selected_inbuilt: List[Dict],
     existing_hazards: list,
 ) -> tuple[int, Dict[str, str]]:
-    """
-    Save selected inbuilt hazards to the study, assigning sequential H-IDs.
-    Returns (saved_count, id_remap) where id_remap maps inbuilt IDs → new study IDs.
-    """
     if not selected_inbuilt:
         return 0, {}
 
     from app.models.hazop_data import HazardCreate
     from app.services.hazop_data_service import HazopDataService
 
-    # Find the next available H-number
     existing_nums = [
         int(m.group(1))
         for h in existing_hazards
@@ -110,8 +104,6 @@ async def _upsert_mapping_results(
 ) -> int:
     """
     Persist all mapping results to MongoDB in a single bulk_write call.
-    Bypasses the service layer (no per-hazard validation) — safe here because
-    all hazard IDs were produced by our own matching pipeline.
     Combos with no matches get a stub document so the frontend knows AI ran.
     Returns the number of documents inserted or modified.
     """
@@ -122,7 +114,6 @@ async def _upsert_mapping_results(
 
     for result in ordered_results:
         method = result.get("method", "")
-        # Skip manual overrides and unresolvable combos — leave them untouched
         if method in ("not_found", "manual_override"):
             continue
 
@@ -131,7 +122,6 @@ async def _upsert_mapping_results(
 
         unique_hazard_ids = list(dict.fromkeys(m["hazard_id"] for m in matches))
 
-        # Build per-hazard metadata dict (serialised to plain dict for bulk_write)
         hazard_metadata = {
             m["hazard_id"]: {
                 "hazardId":     m["hazard_id"],
@@ -161,13 +151,8 @@ async def _upsert_mapping_results(
 
 # =============================================================================
 # BULK MATCH
-# Three-tier pipeline per combo:
-#   1. Manual override  → returned as-is, not re-saved
-#   2. LLM matching     → batched Claude call
-#   3. Embedding fallback → cosine similarity (only when LLM errors)
-#
-# All DB writes happen inside this endpoint — the frontend just calls
-# fetchAllMappings() after receiving the response.
+# ✅ KEY CHANGE: backend now saves everything AND returns results.
+#    Frontend only needs to call fetchAllMappings() — no more upsert loop.
 # =============================================================================
 
 @router.post("/bulk-match")
@@ -185,7 +170,7 @@ async def bulk_match_hazards(
     hazard_repo  = HazardRepository(db)
     mapping_repo = HazardMappingRepository(db)
 
-    # Fetch all study data in parallel
+    # ── Fetch all study data in parallel ─────────────────────────────────────
     all_functions, all_guidewords, all_hazards = await asyncio.gather(
         func_repo.get_by_study_id(request.hazop_study_id),
         gw_repo.get_by_study_id(request.hazop_study_id),
@@ -193,12 +178,18 @@ async def bulk_match_hazards(
     )
 
     if not all_hazards and not request.inbuilt_hazards:
-        return {"success": True, "saved_count": 0, "inbuilt_added": 0}
+        return {
+            "success":                 True,
+            "saved_count":             0,
+            "inbuilt_added":           0,
+            "results":                 [],
+            "selected_inbuilt_hazards": [],
+        }
 
     func_map = {str(f.id): f for f in all_functions}
     gw_map   = {str(g.id): g for g in all_guidewords}
 
-    # ── Build hazard pool from study hazards ──────────────────────────────────
+    # ── Build hazard pool ─────────────────────────────────────────────────────
     hazard_dicts = [
         {
             "hazard_id":          h.hazard_id,
@@ -243,7 +234,7 @@ async def bulk_match_hazards(
             "hazard_id":          h["hazard_id"],
             "hazard_name":        h["name"],
             "hazard_description": h.get("description", ""),
-            "mongodb_id":         None,  # not yet saved
+            "mongodb_id":         None,
         })
 
     inbuilt_embeddings = await asyncio.gather(*[
@@ -254,7 +245,8 @@ async def bulk_match_hazards(
         for h in new_inbuilt_hazards
     ]) if new_inbuilt_hazards else []
 
-    hazard_matrix = np.vstack(list(existing_embeddings) + list(inbuilt_embeddings))
+    all_embedding_list = list(existing_embeddings) + list(inbuilt_embeddings)
+    hazard_matrix = np.vstack(all_embedding_list) if all_embedding_list else np.empty((0, 0))
 
     # ── Step 1: Resolve manual overrides ─────────────────────────────────────
     all_overrides = await mapping_repo.get_by_study_id(request.hazop_study_id)
@@ -278,7 +270,8 @@ async def bulk_match_hazards(
             continue
 
         override = override_map.get((func.function_id, gw.guideword_id))
-        if override:
+        if override and override.override_type == "manual":
+            # ✅ Only skip AI for genuinely manual overrides — not prior AI mappings
             override_matches = [
                 {
                     "hazard_id":          h.hazard_id,
@@ -330,6 +323,13 @@ async def bulk_match_hazards(
         combined_emb = await semantic_service.compute_function_guideword_embedding(
             func.name, gw.name, func.function_id, gw.guideword_id
         )
+        if hazard_matrix.shape[0] == 0:
+            return result_key, {
+                "functionId":  combo_info["functionId"],
+                "guidewordId": combo_info["guidewordId"],
+                "matches":     [],
+                "method":      "embedding",
+            }
         similarities = cosine_similarity(combined_emb.reshape(1, -1), hazard_matrix)[0]
         matches = [
             {**hazard_dicts[i], "similarity_score": float(score), "source": "embedding"}
@@ -379,7 +379,6 @@ async def bulk_match_hazards(
     ]
 
     # ── Step 4: Save selected inbuilt hazards to study ────────────────────────
-    # Must happen BEFORE upserts so the new hazard IDs pass validation.
     selected_inbuilt_ids = {
         match["hazard_id"]
         for result in ordered_results
@@ -402,6 +401,7 @@ async def bulk_match_hazards(
             ]
 
     # ── Step 5: Upsert all mapping results into MongoDB ───────────────────────
+    # ✅ This is the ONLY place mappings are written — frontend no longer upserts
     saved_count = await _upsert_mapping_results(
         db, request.hazop_study_id, request.project_id, request.created_by,
         ordered_results,
@@ -416,10 +416,13 @@ async def bulk_match_hazards(
         hazop_id=request.hazop_study_id,
     )
 
+    # ✅ Return full results so frontend can read them without a second fetch
     return {
-        "success":       True,
-        "saved_count":   saved_count,
-        "inbuilt_added": inbuilt_added,
+        "success":                  True,
+        "saved_count":              saved_count,
+        "inbuilt_added":            inbuilt_added,
+        "results":                  ordered_results,          # NEW
+        "selected_inbuilt_hazards": selected_inbuilt,         # NEW (was already there implicitly)
     }
 
 

@@ -38,9 +38,6 @@ class SemanticMatchingService:
 
     # =========================================================================
     # LLM MATCHING — single pair
-    # Returns (matches, llm_succeeded).
-    #   llm_succeeded=True  → LLM ran (empty list is a valid "no matches" answer)
-    #   llm_succeeded=False → LLM errored; caller should use embedding fallback
     # =========================================================================
 
     async def match_hazards_with_llm(
@@ -153,11 +150,11 @@ Respond with ONLY the JSON array, no explanation."""
             return [], False
 
     # =========================================================================
-    # LLM MATCHING — batched + concurrent (used by the bulk-match endpoint)
+    # LLM MATCHING — batched + concurrent
     #
-    # Returns dict keyed by "function_id|guideword_id":
-    #   Key present with []  → LLM ran, no relevant hazards (don't fall back)
-    #   Key absent           → LLM errored (caller should use embedding fallback)
+    # ✅ KEY CHANGE: semaphore raised from 6 → 10.
+    #    With batch_size=25 and 99 combos → only 4 batches needed.
+    #    All 4 now run fully concurrently (semaphore=10 > 4 batches).
     # =========================================================================
 
     async def match_hazards_batch_llm(
@@ -165,7 +162,7 @@ Respond with ONLY the JSON array, no explanation."""
         combos: List[Dict],
         hazards: List[Dict],
         top_k: int = 5,
-        batch_size: int = 10,
+        batch_size: int = 25,   # ✅ increased from 10
     ) -> Dict[str, List[Dict]]:
         if not settings.ANTHROPIC_API_KEY or not combos or not hazards:
             return {}
@@ -236,7 +233,7 @@ Respond with ONLY the JSON object, no explanation."""
                             },
                             json={
                                 "model": "claude-sonnet-4-20250514",
-                                "max_tokens": 2048,
+                                "max_tokens": 4096,   # ✅ increased from 2048 for larger batches
                                 "messages": [{"role": "user", "content": prompt}],
                             },
                         )
@@ -265,7 +262,6 @@ Respond with ONLY the JSON object, no explanation."""
                                 match["source"]           = "llm_matching"
                                 match["reason"]           = item.get("reason", "")
                                 matches.append(match)
-                            # Always set the key — empty [] is a valid LLM answer
                             batch_results[result_key] = matches
 
                         return batch_results
@@ -286,10 +282,10 @@ Respond with ONLY the JSON object, no explanation."""
                     print(f"❌ Batch {batch_idx + 1} error: {e}")
                     break
 
-            return batch_results  # Partial/empty — absent keys trigger embedding fallback
+            return batch_results
 
-        # Run batches with max 3 concurrent LLM calls
-        semaphore = asyncio.Semaphore(6)
+        # ✅ Semaphore raised from 6 → 10: all 4 batches (for 99 combos) now run fully in parallel
+        semaphore = asyncio.Semaphore(10)
 
         async def run_with_semaphore(idx: int, batch: List[Dict]):
             async with semaphore:
@@ -311,7 +307,7 @@ Respond with ONLY the JSON object, no explanation."""
         return all_results
 
     # =========================================================================
-    # EMBEDDING FALLBACK — only called when LLM is unavailable or errors out
+    # EMBEDDING FALLBACK
     # =========================================================================
 
     async def get_or_compute_embedding(
@@ -321,7 +317,6 @@ Respond with ONLY the JSON object, no explanation."""
         entity_id: str,
         description: str = "",
     ) -> np.ndarray:
-        """Return cached embedding or compute and cache a new one."""
         cache_key = f"{entity_type}:{entity_id}"
         if cache_key not in self.embeddings_cache:
             rich_text = f"{text}: {description}" if description else text
@@ -337,10 +332,6 @@ Respond with ONLY the JSON object, no explanation."""
         function_id: str,
         guideword_id: str,
     ) -> np.ndarray:
-        """
-        Weighted combination: 60% combined scenario + 20% function + 20% guideword.
-        The combined text uses guideword-aware phrasing for richer semantic signal.
-        """
         function_emb  = await self.get_or_compute_embedding(function_text,  "function",  function_id)
         guideword_emb = await self.get_or_compute_embedding(guideword_text, "guideword", guideword_id)
         combined_text = self._create_combined_text(function_text, guideword_text)
@@ -348,7 +339,6 @@ Respond with ONLY the JSON object, no explanation."""
         return 0.6 * combined_emb + 0.2 * function_emb + 0.2 * guideword_emb
 
     def _create_combined_text(self, function: str, guideword: str) -> str:
-        """Map guidewords to natural-language deviation descriptions for better embedding quality."""
         interpretations = {
             "no":         f"complete absence or failure of: {function}",
             "none":       f"total loss of: {function}",
@@ -382,7 +372,6 @@ Respond with ONLY the JSON object, no explanation."""
         relative_threshold: float = 0.2,
         use_relative_threshold: bool = True,
     ) -> List[Dict]:
-        """Embedding-based matching — fallback only, called when LLM is unavailable."""
         function  = await self.function_repo.get_by_function_id(hazop_study_id, function_id)
         guideword = await self.guideword_repo.get_by_guideword_id(hazop_study_id, guideword_id)
         if not function or not guideword:
@@ -446,10 +435,6 @@ Respond with ONLY the JSON object, no explanation."""
         relative_threshold: float = 0.2,
         use_relative_threshold: bool = True,
     ) -> List[Dict]:
-        """
-        Match hazards for a single pair.
-        LLM empty result is respected — embedding fallback only fires on LLM error.
-        """
         function  = await self.function_repo.get_by_function_id(hazop_study_id, function_id)
         guideword = await self.guideword_repo.get_by_guideword_id(hazop_study_id, guideword_id)
         if not function or not guideword:
@@ -479,9 +464,8 @@ Respond with ONLY the JSON object, no explanation."""
                 guideword_description=getattr(guideword, "description", "") or "",
             )
             if llm_succeeded:
-                return matches  # Empty is a valid answer — don't fall back
+                return matches
 
-        # LLM unavailable or errored — use embeddings
         print("⚠️ LLM unavailable — using embedding fallback")
         return await self.find_matching_hazards_embedding(
             hazop_study_id, function_id, guideword_id,
@@ -498,11 +482,6 @@ Respond with ONLY the JSON object, no explanation."""
         relative_threshold: float = 0.3,
         use_llm_fallback: bool = True,
     ) -> Dict:
-        """
-        Full pipeline: manual override → LLM → embedding fallback (error only).
-        Manual overrides always win.
-        """
-        # Check for manual override first
         try:
             mapping_repo = HazardMappingRepository(self.db)
             override     = await mapping_repo.get_by_function_guideword(
@@ -536,7 +515,6 @@ Respond with ONLY the JSON object, no explanation."""
         except Exception as e:
             print(f"⚠️ Override check error: {e}")
 
-        # No override — run LLM/embedding pipeline
         try:
             matches = await self.find_matching_hazards(
                 hazop_study_id, function_id, guideword_id,
@@ -572,7 +550,6 @@ Respond with ONLY the JSON object, no explanation."""
         relative_threshold: float = 0.3,
         use_llm_fallback: bool = True,
     ) -> Dict:
-        """Backwards-compatibility shim — delegates to find_matching_hazards."""
         matches = await self.find_matching_hazards(
             hazop_study_id, function_id, guideword_id,
             top_k, absolute_threshold, relative_threshold,
@@ -587,7 +564,6 @@ Respond with ONLY the JSON object, no explanation."""
 
     # =========================================================================
     # CONFIDENCE SCORING
-    # Calculates embedding similarity scores for specific manually-added hazards.
     # =========================================================================
 
     async def calculate_confidence_for_hazards(
@@ -630,11 +606,10 @@ Respond with ONLY the JSON object, no explanation."""
         return {hid: float(sim) for hid, sim in zip(valid_ids, similarities)}
 
     # =========================================================================
-    # EMBEDDING CACHE — precompute and management
+    # EMBEDDING CACHE
     # =========================================================================
 
     async def batch_compute_embeddings(self, hazop_study_id: str):
-        """Pre-compute and cache embeddings for all entities in a study."""
         functions  = await self.function_repo.get_by_study_id(hazop_study_id)
         guidewords = await self.guideword_repo.get_by_study_id(hazop_study_id)
         hazards    = await self.hazard_repo.get_by_study_id(hazop_study_id)
@@ -658,12 +633,10 @@ Respond with ONLY the JSON object, no explanation."""
         print(f"✅ Pre-computed {len(self.embeddings_cache)} embeddings for study {hazop_study_id}")
 
     def clear_cache_for_entity(self, entity_type: str, entity_id: str):
-        """Remove a single entity's embedding from the cache."""
         key = f"{entity_type}:{entity_id}"
         self.embeddings_cache.pop(key, None)
 
     def clear_all_cache(self):
-        """Wipe the entire embedding cache."""
         count = len(self.embeddings_cache)
         self.embeddings_cache = {}
         print(f"🗑️ Cleared {count} cached embeddings")
