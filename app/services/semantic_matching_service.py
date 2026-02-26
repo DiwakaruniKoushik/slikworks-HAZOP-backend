@@ -3,6 +3,7 @@ import asyncio
 import json
 import httpx
 import numpy as np
+from concurrent.futures import ThreadPoolExecutor
 from sentence_transformers import SentenceTransformer
 from sklearn.metrics.pairwise import cosine_similarity
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -21,8 +22,11 @@ class SemanticMatchingService:
     Manual overrides always take priority over both.
 
     ⚡ All CPU-bound operations (model.encode, cosine_similarity) are offloaded
-    to a thread pool via run_in_executor so the asyncio event loop is never
-    blocked — keeping the server responsive to all other requests during generation.
+    to a dedicated single-thread executor. Using max_workers=1 is intentional:
+    PyTorch is not thread-safe for concurrent inference — running multiple
+    model.encode() calls simultaneously from different threads causes crashes.
+    A single worker serializes all encode calls while still keeping the asyncio
+    event loop free to handle other incoming requests during generation.
     """
 
     def __init__(self, db: AsyncIOMotorDatabase, model_name: str = "BAAI/bge-large-en-v1.5"):
@@ -32,6 +36,9 @@ class SemanticMatchingService:
         self.hazard_repo    = HazardRepository(db)
         self.model          = SentenceTransformer(model_name)
         self.embeddings_cache: Dict[str, np.ndarray] = {}
+        # Single-thread executor: serializes all PyTorch inference calls safely
+        # while keeping the asyncio event loop free for other requests.
+        self._model_executor = ThreadPoolExecutor(max_workers=1)
 
     def set_db(self, db: AsyncIOMotorDatabase):
         """Swap the database connection on an existing service instance."""
@@ -39,33 +46,36 @@ class SemanticMatchingService:
         self.function_repo  = FunctionRepository(db)
         self.guideword_repo = GuidewordRepository(db)
         self.hazard_repo    = HazardRepository(db)
+        # Note: _model_executor is NOT reset here — the same single-thread
+        # executor is reused across db swaps to preserve serialization.
 
     # =========================================================================
-    # CPU HELPERS — all blocking work goes through these so the event loop
-    # stays free for other incoming requests while generation is running.
+    # CPU HELPERS — all blocking work goes through _model_executor so:
+    #   1. The asyncio event loop stays free for other incoming requests
+    #   2. PyTorch inference is serialized (max_workers=1) to prevent crashes
     # =========================================================================
 
     async def _encode(self, text: str) -> np.ndarray:
         """
-        Offload model.encode() to the default thread pool executor.
-        model.encode() is synchronous and CPU-bound — calling it directly in
-        an async function blocks the entire event loop.
+        Offload model.encode() to the dedicated single-thread executor.
+        Using _model_executor (max_workers=1) instead of the default pool
+        because PyTorch is not thread-safe for concurrent inference — multiple
+        simultaneous encode() calls from different threads cause crashes.
         """
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(
-            None,
+            self._model_executor,
             lambda: self.model.encode(text, convert_to_numpy=True),
         )
 
     async def _cosine_similarity(self, query: np.ndarray, matrix: np.ndarray) -> np.ndarray:
         """
-        Offload cosine_similarity (numpy matrix op) to the thread pool.
-        For large hazard matrices this can take tens of milliseconds and
-        will block the event loop if called directly.
+        Offload cosine_similarity to the same single-thread executor.
+        Keeps numpy matrix ops off the event loop thread.
         """
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(
-            None,
+            self._model_executor,
             lambda: cosine_similarity(query.reshape(1, -1), matrix)[0],
         )
 
@@ -656,14 +666,17 @@ Respond with ONLY the JSON object, no explanation."""
     async def batch_compute_embeddings(self, hazop_study_id: str):
         """
         Pre-compute and cache embeddings for all entities in a study.
-        All encodes run concurrently via gather — much faster than sequential,
-        and none of them block the event loop.
+
+        Even though _encode uses max_workers=1 (single thread), asyncio.gather
+        is still correct here — the tasks queue up on the single executor thread
+        and process sequentially without blocking the event loop between each one.
+        This is faster than sequential awaits because the event loop overhead
+        between tasks is eliminated.
         """
         functions  = await self.function_repo.get_by_study_id(hazop_study_id)
         guidewords = await self.guideword_repo.get_by_study_id(hazop_study_id)
         hazards    = await self.hazard_repo.get_by_study_id(hazop_study_id)
 
-        # ✅ All embeddings computed concurrently, none blocking the event loop
         await asyncio.gather(
             *[
                 self.get_or_compute_embedding(
