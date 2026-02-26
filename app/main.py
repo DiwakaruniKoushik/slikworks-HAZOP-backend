@@ -19,6 +19,43 @@ async def lifespan(app: FastAPI):
             print(f"⚠️ Tesseract install failed: {e}")
 
     await connect_to_mongo()
+
+    # ✅ Pre-load the sentence transformer model at startup.
+    #
+    # Railway blocks outbound connections to huggingface.co at runtime, so the
+    # model must be downloaded during the build/first-boot phase when network
+    # access is available. Loading it here (before the first request) means:
+    #   1. The model is cached to disk on first boot (may take ~60s)
+    #   2. Every subsequent boot loads from the local cache instantly
+    #   3. The first real user request is never blocked by model loading
+    #
+    # We use asyncio.to_thread so this CPU-bound work doesn't block the event
+    # loop — other startup tasks can proceed concurrently.
+    try:
+        import asyncio
+        from sentence_transformers import SentenceTransformer
+
+        print("🚀 Pre-loading sentence transformer model at startup...")
+
+        def _load_model():
+            model = SentenceTransformer("BAAI/bge-large-en-v1.5")
+            # Warm up with a dummy encode so the first real request is instant
+            model.encode("warmup", convert_to_numpy=True)
+            return model
+
+        model = await asyncio.to_thread(_load_model)
+        print(f"✅ Model loaded and warmed up ({type(model).__name__})")
+
+        # Inject the pre-loaded model into the singleton so it reuses this
+        # instance rather than loading again on the first API call.
+        from app.services.semantic_matching_singleton import set_preloaded_model
+        set_preloaded_model(model)
+
+    except Exception as e:
+        # Log but don't crash — the app can still serve non-semantic endpoints.
+        # Semantic matching will attempt to load the model on first use instead.
+        print(f"⚠️ Model preload failed (will retry on first use): {e}")
+
     yield
     await close_mongo_connection()
 
@@ -72,13 +109,10 @@ async def debug_system():
     import shutil
     
     results = {}
-    
-    # Check package managers
     results["apt"] = shutil.which("apt-get") is not None
-    results["apk"] = shutil.which("apk") is not None  # Alpine Linux
+    results["apk"] = shutil.which("apk") is not None
     results["yum"] = shutil.which("yum") is not None
     
-    # Check OS info
     try:
         os_info = subprocess.run(["cat", "/etc/os-release"], capture_output=True, text=True)
         results["os"] = os_info.stdout
