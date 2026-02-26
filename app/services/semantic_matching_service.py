@@ -19,6 +19,10 @@ class SemanticMatchingService:
     2. Embedding fallback     — only used when LLM is unavailable or errors out
 
     Manual overrides always take priority over both.
+
+    ⚡ All CPU-bound operations (model.encode, cosine_similarity) are offloaded
+    to a thread pool via run_in_executor so the asyncio event loop is never
+    blocked — keeping the server responsive to all other requests during generation.
     """
 
     def __init__(self, db: AsyncIOMotorDatabase, model_name: str = "BAAI/bge-large-en-v1.5"):
@@ -35,6 +39,35 @@ class SemanticMatchingService:
         self.function_repo  = FunctionRepository(db)
         self.guideword_repo = GuidewordRepository(db)
         self.hazard_repo    = HazardRepository(db)
+
+    # =========================================================================
+    # CPU HELPERS — all blocking work goes through these so the event loop
+    # stays free for other incoming requests while generation is running.
+    # =========================================================================
+
+    async def _encode(self, text: str) -> np.ndarray:
+        """
+        Offload model.encode() to the default thread pool executor.
+        model.encode() is synchronous and CPU-bound — calling it directly in
+        an async function blocks the entire event loop.
+        """
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(
+            None,
+            lambda: self.model.encode(text, convert_to_numpy=True),
+        )
+
+    async def _cosine_similarity(self, query: np.ndarray, matrix: np.ndarray) -> np.ndarray:
+        """
+        Offload cosine_similarity (numpy matrix op) to the thread pool.
+        For large hazard matrices this can take tens of milliseconds and
+        will block the event loop if called directly.
+        """
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(
+            None,
+            lambda: cosine_similarity(query.reshape(1, -1), matrix)[0],
+        )
 
     # =========================================================================
     # LLM MATCHING — single pair
@@ -151,10 +184,6 @@ Respond with ONLY the JSON array, no explanation."""
 
     # =========================================================================
     # LLM MATCHING — batched + concurrent
-    #
-    # ✅ KEY CHANGE: semaphore raised from 6 → 10.
-    #    With batch_size=25 and 99 combos → only 4 batches needed.
-    #    All 4 now run fully concurrently (semaphore=10 > 4 batches).
     # =========================================================================
 
     async def match_hazards_batch_llm(
@@ -162,7 +191,7 @@ Respond with ONLY the JSON array, no explanation."""
         combos: List[Dict],
         hazards: List[Dict],
         top_k: int = 5,
-        batch_size: int = 25,   # ✅ increased from 10
+        batch_size: int = 25,
     ) -> Dict[str, List[Dict]]:
         if not settings.ANTHROPIC_API_KEY or not combos or not hazards:
             return {}
@@ -233,7 +262,7 @@ Respond with ONLY the JSON object, no explanation."""
                             },
                             json={
                                 "model": "claude-sonnet-4-20250514",
-                                "max_tokens": 4096,   # ✅ increased from 2048 for larger batches
+                                "max_tokens": 4096,
                                 "messages": [{"role": "user", "content": prompt}],
                             },
                         )
@@ -284,7 +313,7 @@ Respond with ONLY the JSON object, no explanation."""
 
             return batch_results
 
-        # ✅ Semaphore raised from 6 → 10: all 4 batches (for 99 combos) now run fully in parallel
+        # All batches run fully concurrently — semaphore=10 exceeds max batch count
         semaphore = asyncio.Semaphore(10)
 
         async def run_with_semaphore(idx: int, batch: List[Dict]):
@@ -307,7 +336,7 @@ Respond with ONLY the JSON object, no explanation."""
         return all_results
 
     # =========================================================================
-    # EMBEDDING FALLBACK
+    # EMBEDDING HELPERS — all use _encode() to stay non-blocking
     # =========================================================================
 
     async def get_or_compute_embedding(
@@ -317,12 +346,14 @@ Respond with ONLY the JSON object, no explanation."""
         entity_id: str,
         description: str = "",
     ) -> np.ndarray:
+        """Return cached embedding or compute via thread pool and cache."""
         cache_key = f"{entity_type}:{entity_id}"
         if cache_key not in self.embeddings_cache:
             rich_text = f"{text}: {description}" if description else text
             if entity_type == "hazard":
                 rich_text = f"Represent this safety hazard for retrieval: {rich_text}"
-            self.embeddings_cache[cache_key] = self.model.encode(rich_text, convert_to_numpy=True)
+            # ✅ _encode() offloads to thread pool — event loop stays free
+            self.embeddings_cache[cache_key] = await self._encode(rich_text)
         return self.embeddings_cache[cache_key]
 
     async def compute_function_guideword_embedding(
@@ -332,13 +363,23 @@ Respond with ONLY the JSON object, no explanation."""
         function_id: str,
         guideword_id: str,
     ) -> np.ndarray:
-        function_emb  = await self.get_or_compute_embedding(function_text,  "function",  function_id)
-        guideword_emb = await self.get_or_compute_embedding(guideword_text, "guideword", guideword_id)
+        """
+        Weighted combination: 60% combined scenario + 20% function + 20% guideword.
+        All three encodes run concurrently via gather, then combined with numpy.
+        """
         combined_text = self._create_combined_text(function_text, guideword_text)
-        combined_emb  = self.model.encode(combined_text, convert_to_numpy=True)
+
+        # ✅ Run all three encodes concurrently — none block the event loop
+        function_emb, guideword_emb, combined_emb = await asyncio.gather(
+            self.get_or_compute_embedding(function_text,  "function",  function_id),
+            self.get_or_compute_embedding(guideword_text, "guideword", guideword_id),
+            self._encode(combined_text),
+        )
+
         return 0.6 * combined_emb + 0.2 * function_emb + 0.2 * guideword_emb
 
     def _create_combined_text(self, function: str, guideword: str) -> str:
+        """Map guidewords to natural-language deviation descriptions."""
         interpretations = {
             "no":         f"complete absence or failure of: {function}",
             "none":       f"total loss of: {function}",
@@ -372,6 +413,7 @@ Respond with ONLY the JSON object, no explanation."""
         relative_threshold: float = 0.2,
         use_relative_threshold: bool = True,
     ) -> List[Dict]:
+        """Embedding-based matching — fallback only, called when LLM is unavailable."""
         function  = await self.function_repo.get_by_function_id(hazop_study_id, function_id)
         guideword = await self.guideword_repo.get_by_guideword_id(hazop_study_id, guideword_id)
         if not function or not guideword:
@@ -400,10 +442,11 @@ Respond with ONLY the JSON object, no explanation."""
                 "mongodb_id":         str(hazard.id),
             })
 
-        similarities = cosine_similarity(
-            combined_emb.reshape(1, -1),
+        # ✅ cosine_similarity offloaded to thread pool
+        similarities = await self._cosine_similarity(
+            combined_emb,
             np.vstack(hazard_embeddings),
-        )[0]
+        )
 
         matches = [
             {**hazard_info[i], "similarity_score": float(score), "source": "embedding"}
@@ -598,37 +641,52 @@ Respond with ONLY the JSON object, no explanation."""
         if not hazard_embeddings:
             return {}
 
-        similarities = cosine_similarity(
-            combined_emb.reshape(1, -1),
+        # ✅ Offloaded to thread pool
+        similarities = await self._cosine_similarity(
+            combined_emb,
             np.vstack(hazard_embeddings),
-        )[0]
+        )
 
         return {hid: float(sim) for hid, sim in zip(valid_ids, similarities)}
 
     # =========================================================================
-    # EMBEDDING CACHE
+    # EMBEDDING CACHE — precompute and management
     # =========================================================================
 
     async def batch_compute_embeddings(self, hazop_study_id: str):
+        """
+        Pre-compute and cache embeddings for all entities in a study.
+        All encodes run concurrently via gather — much faster than sequential,
+        and none of them block the event loop.
+        """
         functions  = await self.function_repo.get_by_study_id(hazop_study_id)
         guidewords = await self.guideword_repo.get_by_study_id(hazop_study_id)
         hazards    = await self.hazard_repo.get_by_study_id(hazop_study_id)
 
-        for f in functions:
-            await self.get_or_compute_embedding(
-                f.name, "function", f.function_id,
-                description=getattr(f, "description", "") or "",
-            )
-        for g in guidewords:
-            await self.get_or_compute_embedding(
-                g.name, "guideword", g.guideword_id,
-                description=getattr(g, "description", "") or "",
-            )
-        for h in hazards:
-            await self.get_or_compute_embedding(
-                h.name, "hazard", h.hazard_id,
-                description=getattr(h, "description", "") or "",
-            )
+        # ✅ All embeddings computed concurrently, none blocking the event loop
+        await asyncio.gather(
+            *[
+                self.get_or_compute_embedding(
+                    f.name, "function", f.function_id,
+                    description=getattr(f, "description", "") or "",
+                )
+                for f in functions
+            ],
+            *[
+                self.get_or_compute_embedding(
+                    g.name, "guideword", g.guideword_id,
+                    description=getattr(g, "description", "") or "",
+                )
+                for g in guidewords
+            ],
+            *[
+                self.get_or_compute_embedding(
+                    h.name, "hazard", h.hazard_id,
+                    description=getattr(h, "description", "") or "",
+                )
+                for h in hazards
+            ],
+        )
 
         print(f"✅ Pre-computed {len(self.embeddings_cache)} embeddings for study {hazop_study_id}")
 
