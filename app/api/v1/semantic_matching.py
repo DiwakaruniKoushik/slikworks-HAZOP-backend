@@ -32,7 +32,7 @@ class BulkMatchRequest(BaseModel):
     absolute_threshold: float = 0.15
     relative_threshold: float = 0.1
     use_llm:            bool  = True
-    llm_batch_size:     int   = 10
+    llm_batch_size:     int   = 15    # increased from 10 → fewer LLM round trips
     inbuilt_hazards:    List[Dict] = []
 
 
@@ -109,84 +109,54 @@ async def _upsert_mapping_results(
     ordered_results: List[Dict],
 ) -> int:
     """
-    Create or update a hazard mapping document for every processed combo.
-    Combos where AI found no matches get a stub document so they aren't
-    counted as unprocessed on the frontend.
-    Returns the number of successfully saved mappings.
+    Persist all mapping results to MongoDB in a single bulk_write call.
+    Bypasses the service layer (no per-hazard validation) — safe here because
+    all hazard IDs were produced by our own matching pipeline.
+    Combos with no matches get a stub document so the frontend knows AI ran.
+    Returns the number of documents inserted or modified.
     """
-    from app.services.hazard_mapping_service import HazardMappingService
     from app.repos.hazard_mapping_repo import HazardMappingRepository
-    from app.models.hazard_mapping import (
-        HazardMappingCreate, HazardMappingUpdate, HazardMetadata
-    )
 
-    svc          = HazardMappingService(db)
     mapping_repo = HazardMappingRepository(db)
+    docs_to_save = []
 
-    # Fetch current mappings once — used to decide create vs update
-    existing     = await mapping_repo.get_by_study_id(hazop_study_id)
-    existing_map = {(m.function_id, m.guideword_id): m for m in existing}
-
-    async def upsert_one(result: Dict) -> bool:
+    for result in ordered_results:
         method = result.get("method", "")
-        # Manual overrides and unresolved combos are left untouched
+        # Skip manual overrides and unresolvable combos — leave them untouched
         if method in ("not_found", "manual_override"):
-            return True
+            continue
 
-        func_id  = result["functionId"]
-        gw_id    = result["guidewordId"]
-        matches  = result.get("matches", [])
+        matches       = result.get("matches", [])
+        override_type = "llm_matching" if method == "llm_matching" else "semantic"
 
-        unique_hazard_ids  = list(dict.fromkeys(m["hazard_id"] for m in matches))
-        override_type      = "llm_matching" if method == "llm_matching" else "semantic"
-        hazard_confidences = {m["hazard_id"]: m.get("similarity_score", 0.0) for m in matches}
-        hazard_reasons     = {m["hazard_id"]: m["reason"] for m in matches if m.get("reason")}
-        notes              = "AI found no relevant hazards" if not unique_hazard_ids else None
+        unique_hazard_ids = list(dict.fromkeys(m["hazard_id"] for m in matches))
 
-        # Build per-hazard metadata (confidence + reason)
-        metadata = {
-            hid: HazardMetadata(
-                hazard_id=hid,
-                override_type=override_type,
-                confidence=hazard_confidences.get(hid),
-                reason=hazard_reasons.get(hid),
-            )
-            for hid in unique_hazard_ids
+        # Build per-hazard metadata dict (serialised to plain dict for bulk_write)
+        hazard_metadata = {
+            m["hazard_id"]: {
+                "hazardId":     m["hazard_id"],
+                "overrideType": override_type,
+                "confidence":   m.get("similarity_score"),
+                "reason":       m.get("reason") or None,
+                "addedAt":      datetime.utcnow().isoformat(),
+                "addedBy":      created_by,
+            }
+            for m in matches
+            if m.get("hazard_id")
         }
 
-        try:
-            existing_mapping = existing_map.get((func_id, gw_id))
-            if existing_mapping:
-                await svc.update_override(str(existing_mapping.id), HazardMappingUpdate(
-                    hazard_ids=unique_hazard_ids,
-                    override_type=override_type,
-                    hazard_confidences=hazard_confidences or None,
-                    hazard_metadata=metadata or None,
-                    notes=notes,
-                ))
-            else:
-                await svc.create_override(HazardMappingCreate(
-                    project_id=project_id,
-                    hazop_study_id=hazop_study_id,
-                    function_id=func_id,
-                    guideword_id=gw_id,
-                    hazard_ids=unique_hazard_ids,
-                    created_by=created_by,
-                    override_type=override_type,
-                    hazard_confidences=hazard_confidences or None,
-                    hazard_metadata=metadata,
-                    notes=notes,
-                ))
-            return True
-        except Exception as e:
-            print(f"❌ Upsert failed for {func_id}|{gw_id}: {e}")
-            return False
+        docs_to_save.append({
+            "function_id":     result["functionId"],
+            "guideword_id":    result["guidewordId"],
+            "hazard_ids":      unique_hazard_ids,
+            "hazard_metadata": hazard_metadata,
+            "override_type":   override_type,
+            "notes":           "AI found no relevant hazards" if not unique_hazard_ids else None,
+        })
 
-    results = await asyncio.gather(
-        *[upsert_one(r) for r in ordered_results],
-        return_exceptions=True,
+    return await mapping_repo.bulk_upsert(
+        hazop_study_id, project_id, created_by, docs_to_save
     )
-    return sum(1 for r in results if r is True)
 
 
 # =============================================================================

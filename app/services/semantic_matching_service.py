@@ -289,7 +289,7 @@ Respond with ONLY the JSON object, no explanation."""
             return batch_results  # Partial/empty — absent keys trigger embedding fallback
 
         # Run batches with max 3 concurrent LLM calls
-        semaphore = asyncio.Semaphore(3)
+        semaphore = asyncio.Semaphore(6)
 
         async def run_with_semaphore(idx: int, batch: List[Dict]):
             async with semaphore:

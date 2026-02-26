@@ -1,9 +1,10 @@
 # app/repos/hazard_mapping_repo.py
 
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from datetime import datetime
 from bson import ObjectId
+from pymongo import UpdateOne
 from app.models.hazard_mapping import (
     HazardMappingCreate,
     HazardMappingUpdate,
@@ -93,6 +94,68 @@ class HazardMappingRepository:
         )
         return HazardMappingInDB(**result) if result else None
 
+    async def bulk_upsert(
+        self,
+        hazop_study_id: str,
+        project_id: str,
+        created_by: str,
+        mapping_docs: List[Dict[str, Any]],
+    ) -> int:
+        """
+        Upsert multiple mapping documents in a single MongoDB bulk_write call.
+        Each doc must contain: function_id, guideword_id, and all mapping fields.
+        Returns the number of documents inserted or modified.
+
+        This bypasses the service layer entirely — no per-hazard validation,
+        no individual round trips. Designed for high-volume bulk generation.
+        """
+        if not mapping_docs:
+            return 0
+
+        now = datetime.utcnow()
+        ops = []
+
+        for doc in mapping_docs:
+            func_id = doc["function_id"]
+            gw_id   = doc["guideword_id"]
+
+            # Fields set only on insert (don't overwrite on update)
+            on_insert = {
+                "project_id":     project_id,
+                "hazop_study_id": hazop_study_id,
+                "function_id":    func_id,
+                "guideword_id":   gw_id,
+                "created_by":     created_by,
+                "created_at":     now,
+                "comments":       [],
+                "status":         "in_progress",
+            }
+
+            # Fields always overwritten
+            on_set = {
+                "hazard_ids":      doc.get("hazard_ids", []),
+                "hazard_metadata": doc.get("hazard_metadata", {}),
+                "override_type":   doc.get("override_type", "manual"),
+                "notes":           doc.get("notes"),
+                "updated_at":      now,
+            }
+
+            ops.append(UpdateOne(
+                filter={
+                    "hazop_study_id": hazop_study_id,
+                    "function_id":    func_id,
+                    "guideword_id":   gw_id,
+                },
+                update={
+                    "$set":         on_set,
+                    "$setOnInsert": on_insert,
+                },
+                upsert=True,
+            ))
+
+        result = await self.collection.bulk_write(ops, ordered=False)
+        return result.upserted_count + result.modified_count
+
     async def update_hazard_references(
         self,
         hazop_study_id: str,
@@ -112,13 +175,10 @@ class HazardMappingRepository:
         updated_count = 0
 
         for mapping in mappings:
-            # Replace old ID in the hazard_ids array
             new_hazard_ids = [
                 new_hazard_id if hid == old_hazard_id else hid
                 for hid in mapping.get("hazard_ids", [])
             ]
-
-            # Re-key hazard_metadata and update the embedded hazard_id field
             new_metadata = {}
             for key, value in mapping.get("hazard_metadata", {}).items():
                 new_key = new_hazard_id if key == old_hazard_id else key
