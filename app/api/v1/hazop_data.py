@@ -218,11 +218,6 @@ async def get_function(function_id: str, db: AsyncIOMotorDatabase = Depends(get_
 async def update_function(
     function_id: str,
     update_data: FunctionUpdate,
-    # ✅ Accept the caller's user email as an optional query param.
-    # The frontend passes its authenticated user's email so the WebSocket
-    # broadcast carries the real identity instead of the hardcoded "system".
-    # Falls back to "system" for backwards compatibility with callers that
-    # don't send it.
     updated_by:  str                  = Query(default="system"),
     db:          AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -237,10 +232,44 @@ async def update_function(
     )
 
     if function:
+        is_name_changing = (
+            update_data.name is not None and update_data.name != function.name
+        )
+
+        # If the name changed, find all non-manual mappings for this function
+        # so the frontend knows which combos need regeneration
+        affected_combos = []
+        if is_name_changing:
+            from app.repos.hazard_mapping_repo import HazardMappingRepository
+            from app.repos.hazop_data_repo import GuidewordRepository
+            mapping_repo = HazardMappingRepository(db)
+            gw_repo      = GuidewordRepository(db)
+            all_mappings = await mapping_repo.get_by_study_id(function.hazop_study_id)
+
+            for mapping in all_mappings:
+                if mapping.function_id != function_id:
+                    continue
+                # Only flag semantic/AI mappings — manual ones don't need regeneration
+                first_key     = mapping.hazard_metadata and list(mapping.hazard_metadata.keys())[0]
+                override_type = (
+                    mapping.hazard_metadata[first_key].override_type
+                    if first_key and mapping.hazard_metadata
+                    else None
+                )
+                if override_type in ("semantic", "ai_model", "llm_matching"):
+                    affected_combos.append({
+                        "functionId":  str(mapping.function_id),
+                        "guidewordId": str(mapping.guideword_id),
+                    })
+
         await trigger_hazop_update_webhook(
             project_id=function.project_id, user_email=updated_by,
             update_type="data_setup", hazop_id=function.hazop_study_id,
-            metadata={"changeType": "function_edit", "functionId": function_id},
+            metadata={
+                "changeType":     "function_edit" if is_name_changing else "function_update",
+                "functionId":     function_id,
+                "affectedCombos": affected_combos,
+            },
         )
     return result
 

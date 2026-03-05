@@ -71,13 +71,23 @@ async def _save_inbuilt_hazards(
     ]
     next_num = max(existing_nums, default=0)
 
+    # ✅ Deduplicate by exact name as a backstop to semantic similarity check
+    existing_names = {h.name.lower().strip() for h in existing_hazards}
+    deduplicated_inbuilt = [
+        h for h in selected_inbuilt
+        if h["name"].lower().strip() not in existing_names
+    ]
+
+    if not deduplicated_inbuilt:
+        return 0, {}
+
     hazards_to_save = [
         HazardCreate(
             hazard_id=f"H{str(next_num + i + 1).zfill(3)}",
             name=h["name"],
             description=h.get("description", ""),
         )
-        for i, h in enumerate(selected_inbuilt)
+        for i, h in enumerate(deduplicated_inbuilt)
     ]
 
     try:
@@ -89,11 +99,10 @@ async def _save_inbuilt_hazards(
         return 0, {}
 
     id_remap = {
-        selected_inbuilt[i]["hazard_id"]: h.hazard_id
+        deduplicated_inbuilt[i]["hazard_id"]: h.hazard_id
         for i, h in enumerate(hazards_to_save)
     }
     return len(hazards_to_save), id_remap
-
 
 async def _upsert_mapping_results(
     db: AsyncIOMotorDatabase,
