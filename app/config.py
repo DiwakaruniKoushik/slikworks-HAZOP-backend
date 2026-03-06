@@ -100,18 +100,20 @@ class Settings(BaseSettings):
     # COLLABORATION SERVICE URLS (Environment-specific)
     # ==========================================================================
     @property
-    def collaboration_service_url(self) -> str:
-        """Dynamically determine collaboration service URL based on environment"""
+    def collaboration_backend_url(self) -> str:
+    # Respect explicit env var override first
+        explicit = os.getenv("COLLABORATION_BACKEND_URL")
+        if explicit:
+            return explicit
+
         env = self.RAILWAY_ENVIRONMENT or self.ENVIRONMENT
-        
         if env == "local":
-            return "http://127.0.0.1:5001"
+            return "http://127.0.0.1:5002"
         elif env == "preview":
-            return "https://slikworks-collaboration-service-preview.up.railway.app"
+            return "https://slikworks-projectlevel-backend-preview.up.railway.app"
         elif env == "production":
-            return "https://slikworks-collaboration-service-production.up.railway.app"
-        
-        return "http://127.0.0.1:5001"
+            return "https://slikworks-projectlevel-backend-production.up.railway.app"
+        return "http://127.0.0.1:5002"
     
     @property
     def collaboration_backend_url(self) -> str:
