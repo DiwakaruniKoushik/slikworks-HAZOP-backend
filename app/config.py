@@ -99,38 +99,46 @@ class Settings(BaseSettings):
     # ==========================================================================
     # COLLABORATION SERVICE URLS (Environment-specific)
     # ==========================================================================
-    @property
-    def collaboration_backend_url(self) -> str:
-    # Respect explicit env var override first
-        explicit = os.getenv("COLLABORATION_BACKEND_URL")
-        if explicit:
-            return explicit
+    # @property
+    # def collaboration_backend_url(self) -> str:
+    # # Respect explicit env var override first
+    #     explicit = os.getenv("COLLABORATION_BACKEND_URL")
+    #     if explicit:
+    #         return explicit
 
-        env = self.RAILWAY_ENVIRONMENT or self.ENVIRONMENT
-        if env == "local":
-            return "http://127.0.0.1:5002"
-        elif env == "preview":
-            return "https://slikworks-projectlevel-backend-preview.up.railway.app"
-        elif env == "production":
-            return "https://slikworks-projectlevel-backend-production.up.railway.app"
-        return "http://127.0.0.1:5002"
+    #     env = self.RAILWAY_ENVIRONMENT or self.ENVIRONMENT
+    #     if env == "local":
+    #         return "http://127.0.0.1:5002"
+    #     elif env == "preview":
+    #         return "https://slikworks-projectlevel-backend-preview.up.railway.app"
+    #     elif env == "production":
+    #         return "https://slikworks-projectlevel-backend-production.up.railway.app"
+    #     return "http://127.0.0.1:5002"
     
-    @property
-    def collaboration_backend_url(self) -> str:
-        """Dynamically determine collaboration backend URL based on environment"""
-        env = self.RAILWAY_ENVIRONMENT or self.ENVIRONMENT
-        
-        if env == "local":
-            return "http://127.0.0.1:5002"
-        elif env == "preview":
-            return "https://slikworks-projectlevel-backend-preview.up.railway.app"
-        elif env == "production":
-            return "https://slikworks-projectlevel-backend-production.up.railway.app"
-        
-        return "http://127.0.0.1:5002"
     
-    COLLABORATION_SERVICE_URL: str = ""
-    COLLABORATION_BACKEND_URL: str = ""
+    # @property
+    # def collaboration_backend_url(self) -> str:
+    #     """Dynamically determine collaboration backend URL based on environment"""
+    #     env = self.RAILWAY_ENVIRONMENT or self.ENVIRONMENT
+        
+    #     if env == "local":
+    #         return "http://127.0.0.1:5002"
+    #     elif env == "preview":
+    #         return "https://slikworks-projectlevel-backend-preview.up.railway.app"
+    #     elif env == "production":
+    #         return "https://slikworks-projectlevel-backend-production.up.railway.app"
+        
+    #     return "http://127.0.0.1:5002"
+    
+    
+    COLLABORATION_SERVICE_URL: str = os.getenv(
+        "COLLABORATION_SERVICE_URL",
+        "http://127.0.0.1:5001"
+    )
+    COLLABORATION_BACKEND_URL: str = os.getenv(
+        "COLLABORATION_BACKEND_URL",
+        "http://127.0.0.1:5002"
+    )
     COLLABORATION_WEBHOOK_SECRET: str = os.getenv("COLLABORATION_WEBHOOK_SECRET", "")
     
     # ==========================================================================
@@ -163,8 +171,8 @@ class Settings(BaseSettings):
         super().__init__(**kwargs)
         # Populate dynamic properties after initialization
         self.ALLOWED_ORIGINS = self.allowed_origins
-        self.COLLABORATION_SERVICE_URL = self.collaboration_service_url
-        self.COLLABORATION_BACKEND_URL = self.collaboration_backend_url
+        # self.COLLABORATION_SERVICE_URL = self.collaboration_service_url
+        # self.COLLABORATION_BACKEND_URL = self.collaboration_backend_url
         
         # Log configuration on startup (helpful for debugging)
         env = self.RAILWAY_ENVIRONMENT or self.ENVIRONMENT
