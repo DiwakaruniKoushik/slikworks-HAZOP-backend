@@ -1,5 +1,8 @@
 # app/repos/hazop_data_repo.py
 
+from html import entities
+from unittest import result
+
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from bson import ObjectId
 from typing import Optional, List, TypeVar, Generic, Type, Any
@@ -57,14 +60,50 @@ class _BaseRepository(Generic[CreateModel, UpdateModel, InDBModel]):
         doc["_id"] = result.inserted_id
         return self._model(**doc)
 
+    # async def create_many(
+    #     self,
+    #     entities: List[CreateModel],
+    #     upload_method: str,
+    #     uploaded_by: str,
+    #     project_id: str,
+    #     hazop_study_id: str,
+    # ) -> List[InDBModel]:
+    #     if not entities:
+    #         return []
+
+    #     ids      = [getattr(e, self._id_field) for e in entities]
+    #     existing = await self.collection.find(
+    #         {"hazop_study_id": hazop_study_id, self._id_field: {"$in": ids}}
+    #     ).to_list(length=None)
+
+    #     if existing:
+    #         taken = [doc[self._id_field] for doc in existing]
+    #         raise HTTPException(
+    #             status_code=status.HTTP_400_BAD_REQUEST,
+    #             detail=f"{self._id_field} already exists in this study: {taken}",
+    #         )
+
+    #     now  = datetime.utcnow()
+    #     docs = []
+    #     for i, entity in enumerate(entities):
+    #         doc = entity.model_dump()
+    #         doc.update(self._common_fields(project_id, hazop_study_id, upload_method, uploaded_by, order=i, now=now))
+    #         docs.append(doc)
+
+    #     result = await self.collection.insert_many(docs)
+    #     for i, inserted_id in enumerate(result.inserted_ids):
+    #         docs[i]["_id"] = inserted_id
+
+    #     return [self._model(**doc) for doc in docs]
+    
     async def create_many(
-        self,
-        entities: List[CreateModel],
-        upload_method: str,
-        uploaded_by: str,
-        project_id: str,
-        hazop_study_id: str,
-    ) -> List[InDBModel]:
+    self,
+    entities: List[CreateModel],
+    upload_method: str,
+    uploaded_by: str,
+    project_id: str,
+    hazop_study_id: str,
+) -> List[InDBModel]:
         if not entities:
             return []
 
@@ -73,12 +112,12 @@ class _BaseRepository(Generic[CreateModel, UpdateModel, InDBModel]):
             {"hazop_study_id": hazop_study_id, self._id_field: {"$in": ids}}
         ).to_list(length=None)
 
-        if existing:
-            taken = [doc[self._id_field] for doc in existing]
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"{self._id_field} already exists in this study: {taken}",
-            )
+        existing_ids = {doc[self._id_field] for doc in existing}
+    # Skip duplicates instead of raising — allows safe resync
+        entities = [e for e in entities if getattr(e, self._id_field) not in existing_ids]
+
+        if not entities:
+            return []
 
         now  = datetime.utcnow()
         docs = []

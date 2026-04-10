@@ -131,6 +131,31 @@ async def _cascade_delete_mappings(
     return sum(1 for r in results if r is True)
 
 
+@router.delete("/functions/study/{hazop_study_id}/seeded")
+async def delete_seeded_functions(
+    hazop_study_id: str,
+    db:             AsyncIOMotorDatabase = Depends(get_db),
+):
+    """Delete all manually-seeded functions for a study (upload_method=manual, origin=requirements)."""
+    result = await db.hazop_functions.delete_many({
+        "hazop_study_id": hazop_study_id,
+        "upload_method":  "manual",
+    })
+    return {"deleted": result.deleted_count}
+
+
+@router.delete("/hazards/study/{hazop_study_id}/seeded")
+async def delete_seeded_hazards(
+    hazop_study_id: str,
+    db:             AsyncIOMotorDatabase = Depends(get_db),
+):
+    """Delete all manually-seeded hazards for a study (upload_method=manual)."""
+    result = await db.hazop_hazards.delete_many({
+        "hazop_study_id": hazop_study_id,
+        "upload_method":  "manual",
+    })
+    return {"deleted": result.deleted_count}
+
 # =============================================================================
 # FUNCTIONS
 # =============================================================================
@@ -680,3 +705,5 @@ async def get_inbuilt_hazards():
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to load inbuilt hazards: {e}",
         )
+        
+        
