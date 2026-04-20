@@ -7,6 +7,7 @@ import base64
 import asyncio
 import json
 import os
+import re
 from pydantic import BaseModel, ConfigDict, Field
 from pathlib import Path
 from bson import ObjectId
@@ -18,7 +19,7 @@ from app.models.hazop_data import (
     FunctionCreate,  FunctionResponse,  FunctionUpdate,
     GuidewordCreate, GuidewordResponse, GuidewordUpdate,
     HazardCreate,    HazardResponse,    HazardUpdate,
-    BulkUploadResponse, InbuiltHazardCreate, InbuiltHazardUpdate,
+    BulkUploadResponse, InbuiltHazardCreate, InbuiltHazardUpdate, _serialize_inbuilt_hazard,
 )
 from app.utils.webhook_helper import trigger_hazop_update_webhook
 from app.services.semantic_matching_singleton import get_semantic_service
@@ -707,10 +708,16 @@ async def delete_hazard(
 #             detail=f"Failed to load inbuilt hazards: {e}",
 #         )
         
+from datetime import datetime
+ 
+ 
+# ── Admin email guard ─────────────────────────────────────────────────────────
+ 
 def _get_admin_emails() -> list[str]:
     raw = settings.INBUILT_HAZARDS_ADMIN_EMAILS
     return [e.strip().lower() for e in raw.split(",") if e.strip()]
-
+ 
+ 
 def _verify_admin(requested_by: str) -> None:
     """Raise 403 if the caller is not in INBUILT_HAZARDS_ADMIN_EMAILS."""
     admin_emails = _get_admin_emails()
@@ -724,170 +731,143 @@ def _verify_admin(requested_by: str) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not authorised to manage the inbuilt hazard library",
         )
-        
-# ── Shared path helper ────────────────────────────────────────────────────────
  
-def _get_inbuilt_hazards_path() -> Path:
-    """Walk up the directory tree to find data/inbuilt_hazards.json."""
-    current = Path(__file__).resolve().parent
-    for _ in range(10):
-        candidate = current / "data" / "inbuilt_hazards.json"
-        if candidate.exists():
-            return candidate
-        current = current.parent
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail=f"inbuilt_hazards.json not found (searched from {Path(__file__).resolve()})",
-    )
+
+ 
  
 # =============================================================================
-# GET /inbuilt-hazards  (replaces the existing read-only endpoint)
+# GET /inbuilt-hazards — all users
 # =============================================================================
  
 @router.get("/inbuilt-hazards")
-async def get_inbuilt_hazards():
+async def get_inbuilt_hazards(db: AsyncIOMotorDatabase = Depends(get_db)):
     """Return all hazards from the inbuilt library. Available to all authenticated users."""
-    file_path = _get_inbuilt_hazards_path()
-    try:
-        with open(file_path) as f:
-            hazards = json.load(f)
-        return {"hazards": hazards, "count": len(hazards)}
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to load inbuilt hazards: {e}",
-        )
+    docs = await db["inbuilt_hazards"].find(
+        {}, {"_id": 0, "hazard_id": 1, "name": 1, "description": 1}
+    ).sort("hazard_id", 1).to_list(length=None)
+    return {"hazards": docs, "count": len(docs)}
  
  
 # =============================================================================
-# POST /inbuilt-hazards  (admin only — add a new hazard to the library)
+# POST /inbuilt-hazards — admin only
 # =============================================================================
  
 @router.post("/inbuilt-hazards", status_code=status.HTTP_201_CREATED)
 async def add_inbuilt_hazard(
     data:         InbuiltHazardCreate,
-    requested_by: str = Query(..., description="Email of the requesting user"),
+    requested_by: str                  = Query(..., description="Email of the requesting user"),
+    db:           AsyncIOMotorDatabase = Depends(get_db),
 ):
-    """
-    Add a new hazard to the inbuilt library JSON.
-    Only callable by emails listed in INBUILT_HAZARDS_ADMIN_EMAILS.
-    """
+    """Add a new hazard to the inbuilt library."""
     _verify_admin(requested_by)
-    file_path = _get_inbuilt_hazards_path()
  
-    with open(file_path) as f:
-        hazards = json.load(f)
+    col = db["inbuilt_hazards"]
  
     # Duplicate ID check
-    if any(h["hazard_id"].upper() == data.hazard_id.upper() for h in hazards):
+    if await col.find_one({"hazard_id": {"$regex": f"^{data.hazard_id}$", "$options": "i"}}):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Hazard ID '{data.hazard_id}' already exists in the library",
         )
  
     # Duplicate name check
-    if any(h["name"].lower() == data.name.lower() for h in hazards):
+    if await col.find_one({"name": {"$regex": f"^{re.escape(data.name)}$", "$options": "i"}}):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"A hazard named '{data.name}' already exists in the library",
         )
  
-    new_hazard = {
+    now = datetime.utcnow()
+    doc = {
         "hazard_id":   data.hazard_id.upper(),
-        "name":        data.name,
-        "description": data.description,
+        "name":        data.name.strip(),
+        "description": data.description.strip(),
+        "created_at":  now,
+        "updated_at":  now,
     }
-    hazards.append(new_hazard)
  
-    with open(file_path, "w") as f:
-        json.dump(hazards, f, indent=2)
+    await col.insert_one(doc)
+    total = await col.count_documents({})
  
-    return {"hazard": new_hazard, "count": len(hazards)}
+    return {
+        "hazard": _serialize_inbuilt_hazard(doc),
+        "count":  total,
+    }
  
  
 # =============================================================================
-# PATCH /inbuilt-hazards/{hazard_id}  (admin only — edit a library hazard)
+# PATCH /inbuilt-hazards/{hazard_id} — admin only
 # =============================================================================
  
 @router.patch("/inbuilt-hazards/{hazard_id}")
 async def update_inbuilt_hazard(
     hazard_id:    str,
     data:         InbuiltHazardUpdate,
-    requested_by: str = Query(..., description="Email of the requesting user"),
+    requested_by: str                  = Query(..., description="Email of the requesting user"),
+    db:           AsyncIOMotorDatabase = Depends(get_db),
 ):
-    """
-    Update name or description of an existing library hazard.
-    Only callable by emails listed in INBUILT_HAZARDS_ADMIN_EMAILS.
-    """
+    """Update name or description of an existing library hazard."""
     _verify_admin(requested_by)
-    file_path = _get_inbuilt_hazards_path()
  
-    with open(file_path) as f:
-        hazards = json.load(f)
+    col = db["inbuilt_hazards"]
  
-    idx = next(
-        (i for i, h in enumerate(hazards) if h["hazard_id"].upper() == hazard_id.upper()),
-        None,
+    existing = await col.find_one(
+        {"hazard_id": {"$regex": f"^{hazard_id}$", "$options": "i"}}
     )
-    if idx is None:
+    if not existing:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Hazard '{hazard_id}' not found in library",
         )
  
-    # Duplicate name check (excluding self)
+    changes: dict = {"updated_at": datetime.utcnow()}
+ 
     if data.name is not None:
-        conflict = next(
-            (h for i, h in enumerate(hazards)
-             if i != idx and h["name"].lower() == data.name.lower()),
-            None,
-        )
+        # Duplicate name check — exclude self
+        conflict = await col.find_one({
+            "name":      {"$regex": f"^{re.escape(data.name)}$", "$options": "i"},
+            "hazard_id": {"$ne": existing["hazard_id"]},
+        })
         if conflict:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"A hazard named '{data.name}' already exists in the library",
             )
-        hazards[idx]["name"] = data.name
+        changes["name"] = data.name.strip()
  
     if data.description is not None:
-        hazards[idx]["description"] = data.description
+        changes["description"] = data.description.strip()
  
-    with open(file_path, "w") as f:
-        json.dump(hazards, f, indent=2)
+    await col.update_one({"_id": existing["_id"]}, {"$set": changes})
  
-    return {"hazard": hazards[idx]}
+    updated = await col.find_one({"_id": existing["_id"]})
+    return {"hazard": _serialize_inbuilt_hazard(updated)}
  
  
 # =============================================================================
-# DELETE /inbuilt-hazards/{hazard_id}  (admin only — remove from library)
+# DELETE /inbuilt-hazards/{hazard_id} — admin only
 # =============================================================================
  
 @router.delete("/inbuilt-hazards/{hazard_id}")
 async def delete_inbuilt_hazard(
     hazard_id:    str,
-    requested_by: str = Query(..., description="Email of the requesting user"),
+    requested_by: str                  = Query(..., description="Email of the requesting user"),
+    db:           AsyncIOMotorDatabase = Depends(get_db),
 ):
-    """
-    Permanently remove a hazard from the inbuilt library JSON.
-    Only callable by emails listed in INBUILT_HAZARDS_ADMIN_EMAILS.
-    """
+    """Permanently remove a hazard from the inbuilt library."""
     _verify_admin(requested_by)
-    file_path = _get_inbuilt_hazards_path()
  
-    with open(file_path) as f:
-        hazards = json.load(f)
+    col    = db["inbuilt_hazards"]
+    result = await col.delete_one(
+        {"hazard_id": {"$regex": f"^{hazard_id}$", "$options": "i"}}
+    )
  
-    original_count = len(hazards)
-    hazards = [h for h in hazards if h["hazard_id"].upper() != hazard_id.upper()]
- 
-    if len(hazards) == original_count:
+    if result.deleted_count == 0:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Hazard '{hazard_id}' not found in library",
         )
  
-    with open(file_path, "w") as f:
-        json.dump(hazards, f, indent=2)
- 
-    return {"deleted": hazard_id, "count": len(hazards)}
+    total = await col.count_documents({})
+    return {"deleted": hazard_id, "count": total}
  
