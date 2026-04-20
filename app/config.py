@@ -157,6 +157,11 @@ class Settings(BaseSettings):
             return "tesseract"
     
     # ==========================================================================
+    # INBUILT HAZARDS ADMIN
+    # ==========================================================================
+    INBUILT_HAZARDS_ADMIN_EMAILS: str = os.getenv("INBUILT_HAZARDS_ADMIN_EMAILS", "")
+    
+    # ==========================================================================
     # LLM CONFIGURATION (Optional - for fallback matching)
     # ==========================================================================
     ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")

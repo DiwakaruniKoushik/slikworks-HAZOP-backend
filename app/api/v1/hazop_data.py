@@ -10,7 +10,7 @@ import os
 from pydantic import BaseModel, ConfigDict, Field
 from pathlib import Path
 from bson import ObjectId
-
+from app.config import settings
 from app.deps import get_db
 from app.services.hazop_data_service import HazopDataService
 from app.services.upload_processors import ExcelProcessor, ImageProcessor, ManualProcessor
@@ -708,8 +708,8 @@ async def delete_hazard(
 #         )
         
 def _get_admin_emails() -> list[str]:
-    raw = os.getenv("INBUILT_HAZARDS_ADMIN_EMAILS", "")
-    return [e.strip().lower() for e in raw.split(",") if e.strip()] 
+    raw = settings.INBUILT_HAZARDS_ADMIN_EMAILS
+    return [e.strip().lower() for e in raw.split(",") if e.strip()]
 
 def _verify_admin(requested_by: str) -> None:
     """Raise 403 if the caller is not in INBUILT_HAZARDS_ADMIN_EMAILS."""
