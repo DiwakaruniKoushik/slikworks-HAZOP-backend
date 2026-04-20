@@ -6,6 +6,7 @@ from typing import List, Optional, Dict, Any
 import base64
 import asyncio
 import json
+import os
 from pydantic import BaseModel, ConfigDict, Field
 from pathlib import Path
 from bson import ObjectId
@@ -17,7 +18,7 @@ from app.models.hazop_data import (
     FunctionCreate,  FunctionResponse,  FunctionUpdate,
     GuidewordCreate, GuidewordResponse, GuidewordUpdate,
     HazardCreate,    HazardResponse,    HazardUpdate,
-    BulkUploadResponse,
+    BulkUploadResponse, InbuiltHazardCreate, InbuiltHazardUpdate,
 )
 from app.utils.webhook_helper import trigger_hazop_update_webhook
 from app.services.semantic_matching_singleton import get_semantic_service
@@ -678,24 +679,75 @@ async def delete_hazard(
 # INBUILT HAZARDS
 # =============================================================================
 
-@router.get("/inbuilt-hazards")
-async def get_inbuilt_hazards():
-    current   = Path(__file__).resolve().parent
-    file_path = None
+# @router.get("/inbuilt-hazards")
+# async def get_inbuilt_hazards():
+#     current   = Path(__file__).resolve().parent
+#     file_path = None
 
+#     for _ in range(10):
+#         candidate = current / "data" / "inbuilt_hazards.json"
+#         if candidate.exists():
+#             file_path = candidate
+#             break
+#         current = current.parent
+
+#     if not file_path:
+#         raise HTTPException(
+#             status_code=status.HTTP_404_NOT_FOUND,
+#             detail=f"inbuilt_hazards.json not found (searched from {Path(__file__).resolve()})",
+#         )
+
+#     try:
+#         with open(file_path) as f:
+#             hazards = json.load(f)
+#         return {"hazards": hazards, "count": len(hazards)}
+#     except Exception as e:
+#         raise HTTPException(
+#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#             detail=f"Failed to load inbuilt hazards: {e}",
+#         )
+        
+def _get_admin_emails() -> list[str]:
+    raw = os.getenv("INBUILT_HAZARDS_ADMIN_EMAILS", "")
+    return [e.strip().lower() for e in raw.split(",") if e.strip()] 
+
+def _verify_admin(requested_by: str) -> None:
+    """Raise 403 if the caller is not in INBUILT_HAZARDS_ADMIN_EMAILS."""
+    admin_emails = _get_admin_emails()
+    if not admin_emails:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="INBUILT_HAZARDS_ADMIN_EMAILS is not configured on this server",
+        )
+    if requested_by.lower() not in admin_emails:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorised to manage the inbuilt hazard library",
+        )
+        
+# ── Shared path helper ────────────────────────────────────────────────────────
+ 
+def _get_inbuilt_hazards_path() -> Path:
+    """Walk up the directory tree to find data/inbuilt_hazards.json."""
+    current = Path(__file__).resolve().parent
     for _ in range(10):
         candidate = current / "data" / "inbuilt_hazards.json"
         if candidate.exists():
-            file_path = candidate
-            break
+            return candidate
         current = current.parent
-
-    if not file_path:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"inbuilt_hazards.json not found (searched from {Path(__file__).resolve()})",
-        )
-
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"inbuilt_hazards.json not found (searched from {Path(__file__).resolve()})",
+    )
+ 
+# =============================================================================
+# GET /inbuilt-hazards  (replaces the existing read-only endpoint)
+# =============================================================================
+ 
+@router.get("/inbuilt-hazards")
+async def get_inbuilt_hazards():
+    """Return all hazards from the inbuilt library. Available to all authenticated users."""
+    file_path = _get_inbuilt_hazards_path()
     try:
         with open(file_path) as f:
             hazards = json.load(f)
@@ -705,5 +757,137 @@ async def get_inbuilt_hazards():
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to load inbuilt hazards: {e}",
         )
-        
-        
+ 
+ 
+# =============================================================================
+# POST /inbuilt-hazards  (admin only — add a new hazard to the library)
+# =============================================================================
+ 
+@router.post("/inbuilt-hazards", status_code=status.HTTP_201_CREATED)
+async def add_inbuilt_hazard(
+    data:         InbuiltHazardCreate,
+    requested_by: str = Query(..., description="Email of the requesting user"),
+):
+    """
+    Add a new hazard to the inbuilt library JSON.
+    Only callable by emails listed in INBUILT_HAZARDS_ADMIN_EMAILS.
+    """
+    _verify_admin(requested_by)
+    file_path = _get_inbuilt_hazards_path()
+ 
+    with open(file_path) as f:
+        hazards = json.load(f)
+ 
+    # Duplicate ID check
+    if any(h["hazard_id"].upper() == data.hazard_id.upper() for h in hazards):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Hazard ID '{data.hazard_id}' already exists in the library",
+        )
+ 
+    # Duplicate name check
+    if any(h["name"].lower() == data.name.lower() for h in hazards):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"A hazard named '{data.name}' already exists in the library",
+        )
+ 
+    new_hazard = {
+        "hazard_id":   data.hazard_id.upper(),
+        "name":        data.name,
+        "description": data.description,
+    }
+    hazards.append(new_hazard)
+ 
+    with open(file_path, "w") as f:
+        json.dump(hazards, f, indent=2)
+ 
+    return {"hazard": new_hazard, "count": len(hazards)}
+ 
+ 
+# =============================================================================
+# PATCH /inbuilt-hazards/{hazard_id}  (admin only — edit a library hazard)
+# =============================================================================
+ 
+@router.patch("/inbuilt-hazards/{hazard_id}")
+async def update_inbuilt_hazard(
+    hazard_id:    str,
+    data:         InbuiltHazardUpdate,
+    requested_by: str = Query(..., description="Email of the requesting user"),
+):
+    """
+    Update name or description of an existing library hazard.
+    Only callable by emails listed in INBUILT_HAZARDS_ADMIN_EMAILS.
+    """
+    _verify_admin(requested_by)
+    file_path = _get_inbuilt_hazards_path()
+ 
+    with open(file_path) as f:
+        hazards = json.load(f)
+ 
+    idx = next(
+        (i for i, h in enumerate(hazards) if h["hazard_id"].upper() == hazard_id.upper()),
+        None,
+    )
+    if idx is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Hazard '{hazard_id}' not found in library",
+        )
+ 
+    # Duplicate name check (excluding self)
+    if data.name is not None:
+        conflict = next(
+            (h for i, h in enumerate(hazards)
+             if i != idx and h["name"].lower() == data.name.lower()),
+            None,
+        )
+        if conflict:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"A hazard named '{data.name}' already exists in the library",
+            )
+        hazards[idx]["name"] = data.name
+ 
+    if data.description is not None:
+        hazards[idx]["description"] = data.description
+ 
+    with open(file_path, "w") as f:
+        json.dump(hazards, f, indent=2)
+ 
+    return {"hazard": hazards[idx]}
+ 
+ 
+# =============================================================================
+# DELETE /inbuilt-hazards/{hazard_id}  (admin only — remove from library)
+# =============================================================================
+ 
+@router.delete("/inbuilt-hazards/{hazard_id}")
+async def delete_inbuilt_hazard(
+    hazard_id:    str,
+    requested_by: str = Query(..., description="Email of the requesting user"),
+):
+    """
+    Permanently remove a hazard from the inbuilt library JSON.
+    Only callable by emails listed in INBUILT_HAZARDS_ADMIN_EMAILS.
+    """
+    _verify_admin(requested_by)
+    file_path = _get_inbuilt_hazards_path()
+ 
+    with open(file_path) as f:
+        hazards = json.load(f)
+ 
+    original_count = len(hazards)
+    hazards = [h for h in hazards if h["hazard_id"].upper() != hazard_id.upper()]
+ 
+    if len(hazards) == original_count:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Hazard '{hazard_id}' not found in library",
+        )
+ 
+    with open(file_path, "w") as f:
+        json.dump(hazards, f, indent=2)
+ 
+    return {"deleted": hazard_id, "count": len(hazards)}
+ 
