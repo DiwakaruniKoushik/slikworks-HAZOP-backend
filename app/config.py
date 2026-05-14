@@ -47,15 +47,30 @@ class Settings(BaseSettings):
     # ==========================================================================
     @property
     def allowed_origins(self) -> List[str]:
+        env = self.RAILWAY_ENVIRONMENT or self.ENVIRONMENT
+
         origins = [
             "http://localhost:3000",
             "http://localhost:3001",
             "http://127.0.0.1:3000",
             "http://127.0.0.1:3001",
         ]
-        custom = os.getenv("CORS_ORIGINS", "") or os.getenv("ALLOWED_ORIGINS", "")
-        if custom:
-            origins.extend([o.strip() for o in custom.split(",") if o.strip()])
+
+        if env == "production":
+            origins.extend([
+                "https://slikworks.app",
+                "https://www.slikworks.app",
+                
+            ])
+        elif env == "preview":
+            origins.extend([
+                "https://slikworks-frontend.vercel.app",
+            ])
+
+        custom_origins = os.getenv("ALLOWED_ORIGINS", "")
+        if custom_origins:
+            origins.extend([o.strip() for o in custom_origins.split(",")])
+
         return origins
 
     ALLOWED_ORIGINS: List[str] = []
