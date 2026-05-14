@@ -184,3 +184,27 @@ class BulkUploadResponse(BaseModel):
     items:     List[dict]
     message:   str        = "Upload successful"
     model_config = _RESPONSE_CONFIG
+    
+    
+# =============================================================================
+# INBUILT HAZARD MODELS
+# =============================================================================
+
+class InbuiltHazardCreate(BaseModel):
+    hazard_id:   str
+    name:        str
+    description: str
+ 
+ 
+class InbuiltHazardUpdate(BaseModel):
+    name:        Optional[str] = None
+    description: Optional[str] = None
+ 
+ 
+def _serialize_inbuilt_hazard(doc: dict) -> dict:
+    """Convert MongoDB document to API response shape."""
+    return {
+        "hazard_id":   doc["hazard_id"],
+        "name":        doc["name"],
+        "description": doc["description"],
+    }
