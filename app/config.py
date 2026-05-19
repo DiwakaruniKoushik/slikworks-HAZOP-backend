@@ -110,6 +110,12 @@ class Settings(BaseSettings):
     # ==========================================================================
     ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
     LLM_MODEL: str = os.getenv("LLM_MODEL", "claude-sonnet-4-6")
+    
+    # ==========================================================================
+    # INBUILT HAZARDS — ADMIN ACCESS
+    # Comma-separated list of emails allowed to manage the inbuilt hazards library.
+    # ==========================================================================
+    INBUILT_HAZARDS_ADMIN_EMAILS: str = os.getenv("INBUILT_HAZARDS_ADMIN_EMAILS", "")
 
     class Config:
         env_file = ".env"
