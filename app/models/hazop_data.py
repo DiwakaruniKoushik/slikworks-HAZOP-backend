@@ -194,6 +194,7 @@ class InbuiltHazardCreate(BaseModel):
     hazard_id:   str
     name:        str
     description: str
+    standard:    str = "iso26262"   # iso26262 (default) or iso12100
  
  
 class InbuiltHazardUpdate(BaseModel):

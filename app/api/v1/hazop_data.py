@@ -797,6 +797,7 @@ async def add_inbuilt_hazard(
         "hazard_id":   data.hazard_id.upper(),
         "name":        data.name.strip(),
         "description": data.description.strip(),
+        "standard":    data.standard or "iso26262",
         "created_at":  now,
         "updated_at":  now,
     }
