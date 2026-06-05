@@ -740,12 +740,27 @@ def _verify_admin(requested_by: str) -> None:
 # =============================================================================
  
 @router.get("/inbuilt-hazards")
-async def get_inbuilt_hazards(db: AsyncIOMotorDatabase = Depends(get_db)):
-    """Return all hazards from the inbuilt library. Available to all authenticated users."""
+async def get_inbuilt_hazards(
+    standard: str                  = Query("iso26262", description="Hazard library: 'iso26262' (default) or 'iso12100'"),
+    db:       AsyncIOMotorDatabase = Depends(get_db),
+):
+    """Return hazards from the inbuilt library for the given standard.
+
+    'iso26262' (default) also matches the legacy 55 hazards seeded before the
+    `standard` field existed, so no migration of existing docs is required.
+    """
+    if standard == "iso12100":
+        filt: dict = {"standard": "iso12100"}
+    else:
+        filt = {"$or": [
+            {"standard": "iso26262"},
+            {"standard": {"$exists": False}},
+            {"standard": None},
+        ]}
     docs = await db["inbuilt_hazards"].find(
-        {}, {"_id": 0, "hazard_id": 1, "name": 1, "description": 1}
+        filt, {"_id": 0, "hazard_id": 1, "name": 1, "description": 1}
     ).sort("hazard_id", 1).to_list(length=None)
-    return {"hazards": docs, "count": len(docs)}
+    return {"hazards": docs, "count": len(docs), "standard": standard}
  
  
 # =============================================================================

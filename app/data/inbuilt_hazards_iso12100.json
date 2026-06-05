@@ -1,0 +1,702 @@
+[
+  {
+    "hazard_id": "MH-001",
+    "name": "Crushing",
+    "description": "Mechanical hazard. Typical harm: Fracture, fatality. Example sources: Moving machine elements.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-002",
+    "name": "Shearing",
+    "description": "Mechanical hazard. Typical harm: Amputation, laceration. Example sources: Closing gaps between parts.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-003",
+    "name": "Cutting",
+    "description": "Mechanical hazard. Typical harm: Laceration. Example sources: Sharp edges, blades.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-004",
+    "name": "Severing",
+    "description": "Mechanical hazard. Typical harm: Amputation. Example sources: Rotating cutters, saws.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-005",
+    "name": "Entanglement",
+    "description": "Mechanical hazard. Typical harm: Fracture, strangulation. Example sources: Rotating shafts, belts.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-006",
+    "name": "Drawing-in",
+    "description": "Mechanical hazard. Typical harm: Crushing, entrapment. Example sources: Rollers, conveyors.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-007",
+    "name": "Trapping",
+    "description": "Mechanical hazard. Typical harm: Fracture, suffocation. Example sources: Moving and fixed structures.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-008",
+    "name": "Impact",
+    "description": "Mechanical hazard. Typical harm: Bruising, fracture, fatality. Example sources: Moving equipment.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-009",
+    "name": "Stabbing/Puncture",
+    "description": "Mechanical hazard. Typical harm: Penetration injury. Example sources: Sharp tools.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-010",
+    "name": "Friction/Abrasion",
+    "description": "Mechanical hazard. Typical harm: Skin injury. Example sources: Moving surfaces.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-011",
+    "name": "Ejection of parts",
+    "description": "Mechanical hazard. Typical harm: Eye injury, trauma. Example sources: Component failure.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-012",
+    "name": "Ejection of fluids",
+    "description": "Mechanical hazard. Typical harm: Injection injury. Example sources: Hydraulic systems.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-013",
+    "name": "Falling objects",
+    "description": "Mechanical hazard. Typical harm: Head injury, fatality. Example sources: Suspended loads.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-014",
+    "name": "Loss of stability",
+    "description": "Mechanical hazard. Typical harm: Crushing. Example sources: Machine tip-over.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-015",
+    "name": "Mechanical overload",
+    "description": "Mechanical hazard. Typical harm: Structural collapse. Example sources: Excessive loading.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-016",
+    "name": "Structural failure",
+    "description": "Mechanical hazard. Typical harm: Severe injury. Example sources: Frame failure.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-017",
+    "name": "Unexpected movement",
+    "description": "Mechanical hazard. Typical harm: Impact, crushing. Example sources: Control failure.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-018",
+    "name": "Stored mechanical energy release",
+    "description": "Mechanical hazard. Typical harm: Impact, crushing. Example sources: Springs, counterweights.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-019",
+    "name": "Gravity-induced movement",
+    "description": "Mechanical hazard. Typical harm: Crushing. Example sources: Elevated equipment.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MH-020",
+    "name": "Slips due to machine operation",
+    "description": "Mechanical hazard. Typical harm: Fall injury. Example sources: Fluid leakage.",
+    "category": "Mechanical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EH-001",
+    "name": "Electric shock",
+    "description": "Electrical hazard. Typical harm: Electrocution. Example sources: Exposed conductors.",
+    "category": "Electrical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EH-002",
+    "name": "Electrical burns",
+    "description": "Electrical hazard. Typical harm: Burns. Example sources: Live equipment.",
+    "category": "Electrical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EH-003",
+    "name": "Arc flash",
+    "description": "Electrical hazard. Typical harm: Severe burns. Example sources: Switchgear.",
+    "category": "Electrical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EH-004",
+    "name": "Arc blast",
+    "description": "Electrical hazard. Typical harm: Trauma, hearing damage. Example sources: Electrical fault.",
+    "category": "Electrical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EH-005",
+    "name": "Static discharge",
+    "description": "Electrical hazard. Typical harm: Shock, ignition. Example sources: Static buildup.",
+    "category": "Electrical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EH-006",
+    "name": "Unexpected energization",
+    "description": "Electrical hazard. Typical harm: Crushing, impact. Example sources: Automatic restart.",
+    "category": "Electrical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EH-007",
+    "name": "Electrical fire",
+    "description": "Electrical hazard. Typical harm: Burns, fatality. Example sources: Wiring faults.",
+    "category": "Electrical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EH-008",
+    "name": "Grounding failure",
+    "description": "Electrical hazard. Typical harm: Shock. Example sources: Faulty earth connection.",
+    "category": "Electrical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EH-009",
+    "name": "Insulation failure",
+    "description": "Electrical hazard. Typical harm: Shock. Example sources: Cable degradation.",
+    "category": "Electrical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EH-010",
+    "name": "Short circuit",
+    "description": "Electrical hazard. Typical harm: Fire, burns. Example sources: Electrical faults.",
+    "category": "Electrical",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "TH-001",
+    "name": "Contact with hot surfaces",
+    "description": "Thermal hazard. Typical harm: Burns. Example sources: Motors, heaters.",
+    "category": "Thermal",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "TH-002",
+    "name": "Contact with cold surfaces",
+    "description": "Thermal hazard. Typical harm: Frost injury. Example sources: Refrigeration systems.",
+    "category": "Thermal",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "TH-003",
+    "name": "Hot fluid exposure",
+    "description": "Thermal hazard. Typical harm: Burns. Example sources: Steam, hot oil.",
+    "category": "Thermal",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "TH-004",
+    "name": "Cold fluid exposure",
+    "description": "Thermal hazard. Typical harm: Cold burns. Example sources: Cryogenic systems.",
+    "category": "Thermal",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "TH-005",
+    "name": "Thermal radiation",
+    "description": "Thermal hazard. Typical harm: Burns. Example sources: Furnaces.",
+    "category": "Thermal",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "TH-006",
+    "name": "Fire",
+    "description": "Thermal hazard. Typical harm: Burns, fatality. Example sources: Combustible materials.",
+    "category": "Thermal",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "TH-007",
+    "name": "Explosion due to heat",
+    "description": "Thermal hazard. Typical harm: Trauma, fatality. Example sources: Pressure vessels.",
+    "category": "Thermal",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "TH-008",
+    "name": "Heat stress",
+    "description": "Thermal hazard. Typical harm: Illness. Example sources: Hot environments.",
+    "category": "Thermal",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "TH-009",
+    "name": "Cold stress",
+    "description": "Thermal hazard. Typical harm: Hypothermia. Example sources: Cold environments.",
+    "category": "Thermal",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "NH-001",
+    "name": "Hearing loss",
+    "description": "Noise hazard. Typical harm: Permanent impairment. Example sources: High-noise machinery.",
+    "category": "Noise",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "NH-002",
+    "name": "Tinnitus",
+    "description": "Noise hazard. Typical harm: Hearing disorder. Example sources: Continuous noise.",
+    "category": "Noise",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "NH-003",
+    "name": "Speech interference",
+    "description": "Noise hazard. Typical harm: Miscommunication. Example sources: Loud workplaces.",
+    "category": "Noise",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "NH-004",
+    "name": "Alarm masking",
+    "description": "Noise hazard. Typical harm: Delayed response. Example sources: High ambient noise.",
+    "category": "Noise",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "NH-005",
+    "name": "Increased operator error",
+    "description": "Noise hazard. Typical harm: Secondary injuries. Example sources: Poor communication.",
+    "category": "Noise",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "VH-001",
+    "name": "Hand-arm vibration",
+    "description": "Vibration hazard. Typical harm: Nerve damage. Example sources: Hand tools.",
+    "category": "Vibration",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "VH-002",
+    "name": "Whole-body vibration",
+    "description": "Vibration hazard. Typical harm: Musculoskeletal injury. Example sources: Vehicles.",
+    "category": "Vibration",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "VH-003",
+    "name": "Motion sickness",
+    "description": "Vibration hazard. Typical harm: Discomfort. Example sources: Mobile equipment.",
+    "category": "Vibration",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "VH-004",
+    "name": "Fatigue due to vibration",
+    "description": "Vibration hazard. Typical harm: Reduced alertness. Example sources: Continuous exposure.",
+    "category": "Vibration",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "RH-001",
+    "name": "Laser radiation",
+    "description": "Radiation hazard. Typical harm: Eye injury. Example sources: Laser systems.",
+    "category": "Radiation",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "RH-002",
+    "name": "Ultraviolet radiation",
+    "description": "Radiation hazard. Typical harm: Skin/eye damage. Example sources: UV curing.",
+    "category": "Radiation",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "RH-003",
+    "name": "Infrared radiation",
+    "description": "Radiation hazard. Typical harm: Burns. Example sources: Heating systems.",
+    "category": "Radiation",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "RH-004",
+    "name": "Intense visible light",
+    "description": "Radiation hazard. Typical harm: Eye injury. Example sources: Welding arcs.",
+    "category": "Radiation",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "RH-005",
+    "name": "Ionizing radiation",
+    "description": "Radiation hazard. Typical harm: Cancer, tissue damage. Example sources: X-ray equipment.",
+    "category": "Radiation",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "RH-006",
+    "name": "Radio-frequency radiation",
+    "description": "Radiation hazard. Typical harm: Tissue heating. Example sources: RF equipment.",
+    "category": "Radiation",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "RH-007",
+    "name": "Electromagnetic fields",
+    "description": "Radiation hazard. Typical harm: Interference effects. Example sources: High-power equipment.",
+    "category": "Radiation",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MSH-001",
+    "name": "Toxic substance exposure",
+    "description": "Materials/Substances hazard. Typical harm: Poisoning. Example sources: Chemicals.",
+    "category": "Materials/Substances",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MSH-002",
+    "name": "Corrosive substance exposure",
+    "description": "Materials/Substances hazard. Typical harm: Burns. Example sources: Acids, alkalis.",
+    "category": "Materials/Substances",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MSH-003",
+    "name": "Irritant exposure",
+    "description": "Materials/Substances hazard. Typical harm: Skin/respiratory irritation. Example sources: Solvents.",
+    "category": "Materials/Substances",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MSH-004",
+    "name": "Sensitizer exposure",
+    "description": "Materials/Substances hazard. Typical harm: Allergic reaction. Example sources: Resins.",
+    "category": "Materials/Substances",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MSH-005",
+    "name": "Carcinogen exposure",
+    "description": "Materials/Substances hazard. Typical harm: Cancer. Example sources: Hazardous chemicals.",
+    "category": "Materials/Substances",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MSH-006",
+    "name": "Biological agent exposure",
+    "description": "Materials/Substances hazard. Typical harm: Infection. Example sources: Biological materials.",
+    "category": "Materials/Substances",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MSH-007",
+    "name": "Flammable substance exposure",
+    "description": "Materials/Substances hazard. Typical harm: Fire. Example sources: Fuels.",
+    "category": "Materials/Substances",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MSH-008",
+    "name": "Explosive substance exposure",
+    "description": "Materials/Substances hazard. Typical harm: Blast injury. Example sources: Dust clouds.",
+    "category": "Materials/Substances",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MSH-009",
+    "name": "Oxygen deficiency",
+    "description": "Materials/Substances hazard. Typical harm: Asphyxiation. Example sources: Confined spaces.",
+    "category": "Materials/Substances",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MSH-010",
+    "name": "Dust inhalation",
+    "description": "Materials/Substances hazard. Typical harm: Respiratory disease. Example sources: Powders.",
+    "category": "Materials/Substances",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MSH-011",
+    "name": "Gas exposure",
+    "description": "Materials/Substances hazard. Typical harm: Toxicity, asphyxiation. Example sources: Industrial gases.",
+    "category": "Materials/Substances",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "MSH-012",
+    "name": "Liquid leakage",
+    "description": "Materials/Substances hazard. Typical harm: Slip injury, chemical exposure. Example sources: Hydraulic systems.",
+    "category": "Materials/Substances",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EHG-001",
+    "name": "Awkward posture",
+    "description": "Ergonomic hazard. Typical harm: Musculoskeletal injury. Example sources: Poor workstation design.",
+    "category": "Ergonomic",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EHG-002",
+    "name": "Excessive force",
+    "description": "Ergonomic hazard. Typical harm: Strain injury. Example sources: Heavy operation.",
+    "category": "Ergonomic",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EHG-003",
+    "name": "Repetitive motion",
+    "description": "Ergonomic hazard. Typical harm: Repetitive strain injury. Example sources: Repeated tasks.",
+    "category": "Ergonomic",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EHG-004",
+    "name": "Excessive reaching",
+    "description": "Ergonomic hazard. Typical harm: Shoulder injury. Example sources: Poor layout.",
+    "category": "Ergonomic",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EHG-005",
+    "name": "Manual lifting",
+    "description": "Ergonomic hazard. Typical harm: Back injury. Example sources: Material handling.",
+    "category": "Ergonomic",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EHG-006",
+    "name": "Fatigue",
+    "description": "Ergonomic hazard. Typical harm: Reduced performance. Example sources: Long shifts.",
+    "category": "Ergonomic",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EHG-007",
+    "name": "Information overload",
+    "description": "Ergonomic hazard. Typical harm: Human error. Example sources: Complex displays.",
+    "category": "Ergonomic",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EHG-008",
+    "name": "Poor HMI design",
+    "description": "Ergonomic hazard. Typical harm: Incorrect operation. Example sources: Confusing controls.",
+    "category": "Ergonomic",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EHG-009",
+    "name": "Ambiguous indication",
+    "description": "Ergonomic hazard. Typical harm: Incorrect action. Example sources: Poor status displays.",
+    "category": "Ergonomic",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EHG-010",
+    "name": "Mode confusion",
+    "description": "Ergonomic hazard. Typical harm: Unsafe operation. Example sources: Multiple operating modes.",
+    "category": "Ergonomic",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "EHG-011",
+    "name": "Human error induced by design",
+    "description": "Ergonomic hazard. Typical harm: Injury, damage. Example sources: Poor usability.",
+    "category": "Ergonomic",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "CSH-001",
+    "name": "Unexpected startup",
+    "description": "Control System hazard. Typical harm: Crushing, impact. Example sources: Control failure.",
+    "category": "Control System",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "CSH-002",
+    "name": "Unexpected restart",
+    "description": "Control System hazard. Typical harm: Crushing, impact. Example sources: Recovery from fault.",
+    "category": "Control System",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "CSH-003",
+    "name": "Failure to stop",
+    "description": "Control System hazard. Typical harm: Collision, injury. Example sources: Brake/control failure.",
+    "category": "Control System",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "CSH-004",
+    "name": "Loss of safety function",
+    "description": "Control System hazard. Typical harm: Serious injury. Example sources: Safety PLC failure.",
+    "category": "Control System",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "CSH-005",
+    "name": "Software malfunction",
+    "description": "Control System hazard. Typical harm: Unsafe behavior. Example sources: Programming errors.",
+    "category": "Control System",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "CSH-006",
+    "name": "Communication failure",
+    "description": "Control System hazard. Typical harm: Unsafe operation. Example sources: Network fault.",
+    "category": "Control System",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "CSH-007",
+    "name": "Sensor failure",
+    "description": "Control System hazard. Typical harm: Incorrect machine response. Example sources: Hardware fault.",
+    "category": "Control System",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "CSH-008",
+    "name": "Actuator failure",
+    "description": "Control System hazard. Typical harm: Unexpected motion. Example sources: Mechanical/electrical fault.",
+    "category": "Control System",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "CSH-009",
+    "name": "Incorrect operating mode",
+    "description": "Control System hazard. Typical harm: Injury. Example sources: Mode selection error.",
+    "category": "Control System",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "CSH-010",
+    "name": "Unauthorized access",
+    "description": "Control System hazard. Typical harm: Unsafe operation. Example sources: Security weakness.",
+    "category": "Control System",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "CSH-011",
+    "name": "Cybersecurity compromise",
+    "description": "Control System hazard. Typical harm: Unsafe behavior. Example sources: External attack.",
+    "category": "Control System",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "CSH-012",
+    "name": "Incorrect control logic",
+    "description": "Control System hazard. Typical harm: Injury, damage. Example sources: Design defect.",
+    "category": "Control System",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "ENV-001",
+    "name": "Poor lighting",
+    "description": "Environmental hazard. Typical harm: Misoperation, injury. Example sources: Insufficient illumination.",
+    "category": "Environmental",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "ENV-002",
+    "name": "Glare",
+    "description": "Environmental hazard. Typical harm: Reduced visibility. Example sources: Lighting reflections.",
+    "category": "Environmental",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "ENV-003",
+    "name": "Slippery surface",
+    "description": "Environmental hazard. Typical harm: Fall injury. Example sources: Oil, water.",
+    "category": "Environmental",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "ENV-004",
+    "name": "Trip hazard",
+    "description": "Environmental hazard. Typical harm: Fall injury. Example sources: Cables, obstacles.",
+    "category": "Environmental",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "ENV-005",
+    "name": "Confined space",
+    "description": "Environmental hazard. Typical harm: Entrapment, asphyxiation. Example sources: Restricted areas.",
+    "category": "Environmental",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "ENV-006",
+    "name": "Extreme weather",
+    "description": "Environmental hazard. Typical harm: Injury, equipment damage. Example sources: Outdoor equipment.",
+    "category": "Environmental",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "ENV-007",
+    "name": "Flooding",
+    "description": "Environmental hazard. Typical harm: Drowning, electrical hazards. Example sources: Water ingress.",
+    "category": "Environmental",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "ENV-008",
+    "name": "Dust accumulation",
+    "description": "Environmental hazard. Typical harm: Fire, respiratory injury. Example sources: Industrial dust.",
+    "category": "Environmental",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "ENV-009",
+    "name": "Electromagnetic interference",
+    "description": "Environmental hazard. Typical harm: Unsafe operation. Example sources: Nearby equipment.",
+    "category": "Environmental",
+    "standard": "iso12100"
+  },
+  {
+    "hazard_id": "ENV-010",
+    "name": "Poor visibility",
+    "description": "Environmental hazard. Typical harm: Collision, human error. Example sources: Obstructed sightlines.",
+    "category": "Environmental",
+    "standard": "iso12100"
+  }
+]
