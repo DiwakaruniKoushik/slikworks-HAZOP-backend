@@ -152,7 +152,7 @@ Respond with ONLY the JSON array, no explanation."""
                         "content-type": "application/json",
                     },
                     json={
-                        "model": "claude-sonnet-4-20250514",
+                        "model": settings.LLM_MODEL,
                         "max_tokens": 512,
                         "messages": [{"role": "user", "content": prompt}],
                     },
@@ -271,7 +271,7 @@ Respond with ONLY the JSON object, no explanation."""
                                 "content-type": "application/json",
                             },
                             json={
-                                "model": "claude-sonnet-4-20250514",
+                                "model": settings.LLM_MODEL,
                                 "max_tokens": 4096,
                                 "messages": [{"role": "user", "content": prompt}],
                             },
