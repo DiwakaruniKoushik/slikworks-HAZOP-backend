@@ -152,7 +152,3 @@ tmp/
 
 # MongoDB data
 mongodb_data/
-
-# Test files
-test_*.py
-*_test.py
