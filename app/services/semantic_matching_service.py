@@ -4,7 +4,7 @@ import json
 import httpx
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
-from sentence_transformers import SentenceTransformer
+# from sentence_transformers import SentenceTransformer
 from sklearn.metrics.pairwise import cosine_similarity
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from app.repos.hazard_mapping_repo import HazardMappingRepository
@@ -30,6 +30,7 @@ class SemanticMatchingService:
     """
 
     def __init__(self, db: AsyncIOMotorDatabase, model_name: str = "BAAI/bge-large-en-v1.5"):
+        from sentence_transformers import SentenceTransformer  # lazy: keeps torch out of module import
         self.db = db
         self.function_repo  = FunctionRepository(db)
         self.guideword_repo = GuidewordRepository(db)
